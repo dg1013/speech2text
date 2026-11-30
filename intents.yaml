@@ -1,0 +1,441 @@
+# Commands matched by meaning, behind the regular expressions in actions.yaml: what you say
+# after "computer" that matches none of them is compared with these example sentences, and the nearest intent
+# wins when it is near enough (s2t/intents.py: RUN and ASK thresholds; `python -m s2t.intents test "phrase"`
+# shows the scores). {text} marks where the words for the command go; `argument` says how they are cut from
+# what you said: after the first of these connector words that follows the first anchor word, or else the words
+# after the last anchor. `fillings` are typical arguments: each example with {text} is indexed once per filling,
+# so a whole phrase compares with whole phrases. `rule` is what actions.yaml would say for it. Confirmed matches you
+# agree to save (the scribe asks), and spoken corrections, are added to intents.local.yaml, which is read along with
+# this file. `about` says more of what a command does, in other words for it, for vimBot's model when it is asked about
+# a phrase nothing here took (s2t/guess.py); the examples are its own matching's.
+model: sentence-transformers/all-MiniLM-L6-v2
+
+intents:
+  - intent: vim/clipboard
+    label: edit the clipboard in vim
+    rule: {do: vim, action: clipboard, bare: true}
+    argument: {anchors: [clipboard, vim, vimbot, copied], after: [to, and, so, then, so that],
+               places: [in vim, into vim, with vim, in vimbot, into vimbot, to vimbot, with vimbot]}
+    fillings: [make it lowercase, sort the lines, fix the indentation, remove the blank lines, tidy it up]
+    examples:
+      - edit the clipboard
+      - open the clipboard
+      - vim the clipboard
+      - vimbot, open the clipboard
+      - vimbot, edit the clipboard and {text}
+      - open the clipboard in vim
+      - open what I copied in vim
+      - put the clipboard into vim
+      - put what I copied into vim and {text}
+      - take the clipboard text and open it in vim
+      - use vim on the clipboard
+      - use vim on the last copied item from the clipboard to {text}
+      - use vim on the last saved clipboard to {text}
+      - use vimbot to {text} the clipboard
+      - use vimbot on the clipboard text to {text}
+      - edit what is on the clipboard with vim
+      - load the clipboard into a vim window
+      - open my clipboard in a new vim window and {text}
+      - start vim with the clipboard contents
+      - the clipboard, in vim, {text}
+      - vim, clipboard, {text}
+      - edit the copied text in vim so that {text}
+      - send the clipboard to vimbot to {text}
+
+  - intent: vim/command
+    label: ask vimBot for a vim command
+    rule: {do: vim}
+    argument: {anchors: [vim, vimbot], after: [to, ":"], direct: true}
+    fillings: [delete the current line, sort these lines, replace foo with bar everywhere, join the next three lines, indent this block]
+    examples:
+      - vim, {text}
+      - vimbot, {text}
+      - use vim to {text}
+      - ask vimbot to {text}
+      - in vim, {text}
+      - tell vim to {text}
+      - vimbot, how do I {text}
+      - what is the vim command to {text}
+      - have vim {text}
+      - get vimbot to {text}
+
+  # Only on the author's computer: the tracker's basic commands (local.example.yaml shows how to set it up). The author's
+  # computer has many more, from a folder of local commands.
+  - intent: tracker/task
+    label: add a tracker task
+    rule: {do: tracker, action: task, runs_on: true, bare: true}
+    slots: {title: {type: task_title, required: true}, company: {type: company}, due: {type: when, future: true}}
+    argument: {anchors: [task, tasks, todo, todos, reminder, reminders, "to-do", "to-dos", tracker], after: [to, ":"], direct: true}
+    fillings: [send the contract, call them back, book a meeting room, renew the licence, pay the invoice]
+    examples:
+      - tracker task, {text}
+      - add a task to {text}
+      - add a tracker task to {text}
+      - new task in the tracker, {text}
+      - remind me to {text}
+      - put a to-do in the tracker to {text}
+      - make a task, {text}
+      - create a task to {text}
+      - add to my tracker tasks, {text}
+
+  - intent: tracker/message
+    label: log a message in the tracker
+    rule: {do: tracker, action: message, runs_on: true, bare: true}
+    slots: {company: {type: company, required: true}, when: {type: when, past: true}}  # a message logged happened already
+    argument: {anchors: [call, email, message, text, called, emailed, messaged, texted, phoned],
+               after: [with, from, to, ":"], direct: true}
+    fillings: [Frostline, the Beaconly office, Paylark about the contract, the account manager]
+    examples:
+      - log a call with {text}
+      - log an email from {text}
+      - log a message to {text}
+      - note a phone call from {text}
+      - record a call with {text}
+      - log that I emailed {text}
+      - log a text message from {text}
+      - add a communication from {text}
+      - I got an email from {text}
+      - write down the call with {text}
+      - record that I called {text}
+      - note that I spoke with {text}
+
+  # Phrases naming "the tracker" are actions.yaml's rules. Examples naming it would draw any sentence about it ("the
+  # tracker is slow today" near "switch to the tracker"), so these say it other ways.
+  - intent: tracker/open
+    label: open the tracker
+    rule: {do: tracker, action: open, wait: false}
+    slots: {target: {type: target, required: doubt, from: text}}
+    argument: {whole: true}   # the page, if any, is found in the phrase: a company named in it, or one of the tracker's own
+    examples:
+      - show me my applications
+      - let me look at my applications
+      - take me to my tracking dashboard
+      - open my tracking page
+      - show me where I track my applications
+      - pull up the applications I am tracking
+      - open the application tracking site
+      - open the board where I track applications
+      - go to my application tracker
+
+  - intent: scribe/stop
+    label: stop recording
+    rule: {do: stop, bare: true}
+    examples:
+      - stop recording
+      - stop the recording
+      - end the recording
+      - pause recording
+      - finish recording
+      - stop listening
+      - that is all, stop
+      - stop taking notes
+      - we are done recording
+
+  - intent: scribe/paragraph
+    label: new paragraph
+    rule: {do: paragraph}
+    examples:
+      - new paragraph
+      - next paragraph
+      - paragraph break
+      - start a new paragraph
+      - new line
+
+  - intent: scribe/dictation_on
+    label: dictation mode on
+    rule: {do: dictation_on, bare: true}
+    slots: {window: {type: window, from: window}}  # "type what I say into Notepad"; none named: the focused window
+    examples:
+      - dictation mode on
+      - turn dictation on
+      - start dictating
+      - type what I say
+      - dictate into the window
+      - switch to dictation
+      - begin dictation mode
+
+  - intent: scribe/dictation_off
+    label: dictation mode off
+    rule: {do: dictation_off, bare: true}
+    examples:
+      - dictation mode off
+      - turn dictation off
+      - stop dictating
+      - stop typing what I say
+      - leave dictation mode
+      - end dictation
+
+  - intent: windows/copy_last
+    label: copy that
+    about: put the words said just before the command on the Windows clipboard
+    rule: {do: clipboard, text: last}
+    slots: {what: {type: said, source: last, required: true}}  # the last thing said: with nothing said yet, refused
+    examples:
+      - copy that
+      - copy this
+      - copy the last thing I said
+      - put that on the clipboard
+      - copy what I just said
+      - clipboard that
+      - copy the last sentence
+
+  - intent: windows/type
+    label: type text into the window
+    rule: {do: type}
+    # the window named after the words ("into Notepad") is a rule's cut; by meaning the words are typed as said
+    slots: {text: {type: said, required: true}, window: {type: window, from: window}}
+    argument: {anchors: [type, write, enter, text, words], after: [":"], direct: true}
+    fillings: [hello world, see you tomorrow, thanks for your help, the meeting is at noon]
+    examples:
+      - type {text}
+      - type the words {text}
+      - write {text}
+      - enter the text {text}
+      - type out {text}
+      - type into the window {text}
+      - type {text} into Notepad
+
+  # The notebook (s2t/sinks/notebook.py): named notes as Markdown files, and today's journal page.
+  - intent: notebook/journal
+    label: add a note to today's journal page
+    rule: {do: notebook, action: add, runs_on: true}
+    argument: {anchors: [note, down, self, journal], after: [that, ":"], direct: true}
+    fillings: [buy milk, call the dentist back, the parcel comes on Monday, ask Sam about the slides]
+    examples:
+      - note {text}
+      - take a note, {text}
+      - make a note that {text}
+      - jot down {text}
+      - write down that {text}
+      - note to self, {text}
+      - quick note, {text}
+      - add to my journal, {text}
+      - put in the journal that {text}
+      - make a note of this, {text}
+      - write this down, {text}
+
+  - intent: notebook/add
+    label: add to a named note
+    rule: {do: notebook, action: add, runs_on: true, split: true}  # split: the note's name is found in the words
+    slots: {name: {type: note, from: name}, text: {type: note_text}}
+    argument: {anchors: [add, put, save, write, jot, append], direct: true}
+    examples:
+      - add eggs to the shopping list
+      - put milk on the grocery list
+      - "add to the ideas note: a voice controlled editor"
+      - write in my project notes that the demo is Friday
+      - put the dentist appointment in my calendar note
+      - "append to the meeting notes: we agreed on the plan"
+      - "save under recipes: lentil soup with lemon"
+      - jot in the ideas note that the bot could read the calendar
+      - add call the plumber to my to-do list
+      - put a line in the reading list about the paper on speech models
+
+  # a new note needs a title: said without one ("new note"), the scribe asks what the
+  # text note is called, and the next line said after "computer" names it (s2t/dispatch.py _note_title)
+  - intent: notebook/take
+    label: take notes in a named note
+    rule: {do: notebook, action: take, wait: false}
+    slots: {name: {type: title, from: name, required: true}}
+    argument: {anchors: [notes, note], after: ["on", for, about, in, into, called, named, titled, ":"], direct: true}
+    fillings: [the Frostline meeting, project ideas, the reading group, my essay]
+    examples:
+      - new note
+      - start a new note
+      - begin a new note
+      - next note
+      - open a new note
+      - fresh note
+      - take notes on {text}
+      - start taking notes for {text}
+      - start a new note called {text}
+      - begin notes about {text}
+      - keep notes on {text}
+      - open a note called {text}
+      - take notes in {text}
+      - let me take some notes about {text}
+      - new note called {text}
+      - I want to start a note called {text}
+
+  - intent: notebook/end
+    label: end the note
+    rule: {do: notebook, action: end}  # with no note being taken, the recording ends: it is the note then
+    examples:
+      - end the note
+      - end this note
+      - finish the note
+      - close the note
+      - that is the end of the note
+      - done with the note
+      - end note taking
+      - the note is finished
+      - stop the note
+
+  - intent: notebook/open
+    label: open a note
+    rule: {do: notebook, action: open, wait: false}
+    slots: {name: {type: open_note}}  # opening makes no note: a name none has is no note to open
+    argument: {anchors: [open, show, display, up, see, me], after: ["on", for, about, called, named], direct: true}
+    examples:
+      - open the shopping list note
+      - show me my notes on the Frostline meeting
+      - open the note called project ideas
+      - bring up my project ideas notes
+      - let me see the shopping list note
+      - pull up the notes for the reading group
+      - show me today's journal
+      - open the journal page for today
+      - show me all my notes  # these: the notes page, with all of them (s2t/notes_app.py)
+      - let me see my notes
+      - open the notes page
+      - I want to look at my notes
+      - open the app with my notes
+
+  - intent: notebook/list
+    label: list my notes
+    rule: {do: notebook, action: list}
+    examples:
+      - list my notes
+      - which notes do I have
+      - what notes are there
+      - show me the list of notes
+      - what notes have I made
+      - list the notes in my notebook
+      - which notes exist
+      - how many notes do I have
+
+  - intent: files/choose
+    label: choose a file from the recent ones
+    rule: {do: files, action: choose}
+    examples:
+      - choose a file
+      - list the recent files
+      - show me recent files
+      - which files are there
+      - let me choose a file
+      - select a file from the list
+      - what files do I have
+
+  - intent: files/named
+    label: use a file by its name
+    rule: {do: files, action: named}
+    slots: {file: {type: file}}
+    argument: {anchors: [file, document, called, named], after: [called, named, ":"], direct: true,
+               before: [as the, as my, the current, as the current, my current]}
+    fillings: [quarterly report, the essay draft, meeting notes, project proposal]
+    examples:
+      - use the file {text}
+      - take the file called {text}
+      - the document named {text}
+      - work on the file {text}
+      - select {text} as the file
+      - switch to the file {text}
+      - make {text} the current file
+
+  - intent: files/dialog
+    label: pick a file with the Windows dialog
+    rule: {do: files, action: dialog}
+    examples:
+      - pick a file
+      - open the file dialog
+      - let me pick a file with the mouse
+      - browse for a file
+      - open the file chooser
+      - choose a file from the dialog
+
+  - intent: files/forget
+    label: forget the current file
+    rule: {do: files, action: forget}
+    examples:
+      - forget the file
+      - clear the current file
+      - drop the file
+      - no file
+      - unselect the file
+
+  - intent: detector/file
+    label: check the file for AI-written text
+    rule: {do: detector, action: file, bare: true}
+    slots: {file: {type: file, kinds: [docx, pdf, txt, md]}}
+    argument: {whole: true}   # the phrase itself says which file: picked, the newest download, named, or the current one
+    examples:
+      - select a file so I can check it for AI
+      - pick a file and run the AI detector on it
+      - choose a file to check it for AI written text
+      - see if the last file I downloaded was written by AI
+      - run the AI check on the latest download
+      - is the newest file in my downloads written by AI
+      - check the file quarterly report for AI
+      - use the file project proposal and check it for AI
+      - check the file for AI
+      - run the AI check on the file
+      - is this file written by AI
+      - was this document written by an AI
+      - run the AI detector on the current file
+      - how much of this file is AI-written
+      - scan the file with the detector
+      - check whether the file is AI-generated
+      - detect AI text in the file
+      - test the current file for AI writing
+
+  - intent: detector/clipboard
+    label: check the clipboard for AI-written text
+    rule: {do: detector, action: clipboard, bare: true}
+    examples:
+      - check the clipboard for AI
+      - is the clipboard text written by AI
+      - run the AI detector on what I copied
+      - check what I copied for AI writing
+      - scan the clipboard with the detector
+
+  # this recording's transcript so far (a "note" is a text note in the notebook)
+  - intent: detector/transcript
+    label: check this recording's transcript for AI-written text
+    rule: {do: detector, action: transcript, bare: true}
+    examples:
+      - check this recording for AI
+      - check the transcript for AI
+      - run the AI check on this recording's transcript
+      - is this transcript AI-written
+      - scan the recording with the detector
+      - check what I have said so far for AI text
+
+  # a resume's fit for a job, reviewed by Claude Code (actions.yaml: review): the whole phrase goes on, since it names
+  # the job and the resume. Like tracker/open's, these examples don't name the tracker.
+  - intent: review/resume
+    label: check my resume's fit for a job, with Claude Code
+    rule: {do: review}
+    slots: {resume: {type: resume, kinds: [docx, pdf]}, company: {type: company}}
+    argument: {whole: true}
+    examples:
+      - check suitability for the data engineer role using my resume
+      - check my suitability for the data scientist position
+      - does my resume fit the software engineer job
+      - is my resume a good fit for this role
+      - how well does my resume match the posting
+      - review my resume for the backend engineer position
+      - am I a good fit for the data engineer role
+      - how well do I match the requirements of this job
+      - compare my resume with the posting
+      - tailor my resume for the machine learning role
+      - how does my resume stack up against this role
+      - would I qualify for this position
+      - do I meet the requirements for this role
+      - does my CV fit this job
+      - is my CV good enough for this position
+      - do I have what the posting asks for
+
+  # Commands only actions.yaml's rules say, with no examples to be matched by meaning: here for their slots, which
+  # are checked before a reading is taken (s2t/slots.py).
+  - intent: scribe/learn
+    label: teach the last unrecognized phrase
+    rule: {do: learn}
+    slots: {phrase: {type: unknown, required: true}}
+  - intent: notebook/add_last
+    label: add what was just said to a named note
+    rule: {do: notebook, action: add, text: last}
+    slots: {name: {type: note, from: name}, what: {type: said, source: last, required: true}}
+  - intent: windows/type_result
+    label: type the last result the bot showed
+    rule: {do: type, text: result}
+    slots: {what: {type: said, source: result, required: true}, window: {type: window, from: window}}  # vimBot's last command: with none shown, refused; "type it into Notepad"

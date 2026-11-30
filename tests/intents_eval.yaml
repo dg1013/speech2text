@@ -1,0 +1,146 @@
+# The evaluation set for s2t/intents.py (`python -m s2t.intents eval`): phrases written for it that the regular
+# expressions in actions.yaml do not match, with the intent they mean and the words that are its argument, and
+# ordinary sentences that must not become commands. The names are made up.
+positives:
+  - {say: "pull my clipboard into vim and fix the spacing", intent: vim/clipboard, text: "fix the spacing"}
+  - {say: "show the copied text in a vim buffer", intent: vim/clipboard}
+  - {say: "with vim, take the latest clipboard item and remove duplicate words", intent: vim/clipboard, text: "remove duplicate words"}
+  - {say: "Use vim on the newest copy. Uh. Clipboard item. To wrap long lines", intent: vim/clipboard, text: "wrap long lines"}
+  - {say: "vim bot, open my clipboard", intent: vim/clipboard}
+  - {say: "Vimbit, bring up the clipboard and drop the blank lines", intent: vim/clipboard, text: "drop the blank lines"}
+  - {say: "copy my clipboard into a fresh vim window", intent: vim/clipboard}
+  - {say: "I'd like to touch up what I copied using vim", intent: vim/clipboard}
+  - {say: "load what's on my clipboard into vim so that the headings line up", intent: vim/clipboard, text: "the headings line up"}
+  - {say: "open the clip board in vim", intent: vim/clipboard}
+  - {say: "please show the clipboard text in vim bot", intent: vim/clipboard}
+  - {say: "hand the clipboard over to vim", intent: vim/clipboard}
+  - {say: "vimbot, swap these two lines", intent: vim/command, text: "swap these two lines"}
+  - {say: "ask vimbot how to reverse the word order", intent: vim/command, text: "reverse the word order"}
+  - {say: "what's the vim command to remove every other line", intent: vim/command, text: "remove every other line"}
+  - {say: "tell vim to center this paragraph", intent: vim/command, text: "center this paragraph"}
+  - {say: "vim, join these two lines", intent: vim/command, text: "join these two lines"}
+  - {say: "new task in the tracker, book a meeting room", intent: tracker/task, text: "book a meeting room"}
+  - {say: "put a to-do in the tracker to renew the licence", intent: tracker/task, text: "renew the licence"}
+  - {say: "record a call with Frostline about the schedule", intent: tracker/message, text: "Frostline about the schedule"}
+  - {say: "record a call with the Frostline account manager", intent: tracker/message, text: "the Frostline account manager"}
+  - {say: "note a phone call from Frostline, they need references", intent: tracker/message, text: "Frostline, they need references"}
+  - {say: "could I look at my applications", intent: tracker/open}
+  - {say: "show me where my applications stand", intent: tracker/open}
+  - {say: "I'd like to see the tracker", intent: tracker/open}
+  - {say: "quit listening", intent: scribe/stop}
+  - {say: "we're finished recording", intent: scribe/stop}
+  - {say: "no more note taking", intent: scribe/stop}
+  - {say: "that's it for now, stop", intent: scribe/stop}
+  - {say: "begin another note", intent: notebook/take}
+  - {say: "the next note please", intent: notebook/take}
+  - {say: "start a blank note", intent: notebook/take}
+  - {say: "new paragraph here", intent: scribe/paragraph}
+  - {say: "begin a fresh paragraph", intent: scribe/paragraph}
+  - {say: "begin dictation", intent: scribe/dictation_on}
+  - {say: "type everything I say from here", intent: scribe/dictation_on}
+  - {say: "end dictation", intent: scribe/dictation_off}
+  - {say: "turn off dictation mode", intent: scribe/dictation_off}
+  - {say: "copy what I said last", intent: windows/copy_last}
+  - {say: "put the last sentence on the clipboard", intent: windows/copy_last}
+  - {say: "copy my last words", intent: windows/copy_last}
+  - {say: "enter the text good morning", intent: windows/type, text: "good morning"}
+  - {say: "enter the words see you soon", intent: windows/type, text: "see you soon"}
+  - {say: "make a note that I must call the plumber", intent: notebook/journal, text: "I must call the plumber"}
+  - {say: "note to self, buy stamps", intent: notebook/journal, text: "buy stamps"}
+  - {say: "take a note, the bins go out on Tuesday", intent: notebook/journal, text: "the bins go out on Tuesday"}
+  - {say: "put rice on the grocery list", intent: notebook/add}
+  - {say: "put bread on the shopping list", intent: notebook/add}
+  - {say: "let me take some notes about the planning meeting", intent: notebook/take, text: "the planning meeting"}
+  - {say: "I want to start a note called garden plans", intent: notebook/take, text: "garden plans"}
+  - {say: "that's the end of this note", intent: notebook/end}
+  - {say: "finished with the note", intent: notebook/end}
+  - {say: "pull up the notes for the budget meeting", intent: notebook/open}
+  - {say: "let me see my project ideas notes", intent: notebook/open}
+  - {say: "how many notes are there", intent: notebook/list}
+  - {say: "show me every note I've written", intent: notebook/open}  # the notes page shows them
+  - {say: "can I see my notes", intent: notebook/open}
+  - {say: "I'd love to look through my notes", intent: notebook/open}
+  - {say: "show me the latest files", intent: files/choose}
+  - {say: "which files have I got", intent: files/choose}
+  - {say: "work on the file quarterly summary", intent: files/named, text: "quarterly summary"}
+  - {say: "switch to the file meeting minutes", intent: files/named, text: "meeting minutes"}
+  - {say: "browse for a document", intent: files/dialog}
+  - {say: "let me choose a file with the mouse", intent: files/dialog}
+  - {say: "forget the current file", intent: files/forget}
+  - {say: "was this file written by a machine", intent: detector/file}
+  - {say: "how much of this document is AI-generated", intent: detector/file}
+  - {say: "run the AI detector on this file", intent: detector/file}
+  - {say: "let me choose a document for an AI check", intent: detector/file}
+  - {say: "check my newest download for AI generated text", intent: detector/file}
+  - {say: "I'd like to pick a file and check it for AI content", intent: detector/file}
+  - {say: "was the copied text written by AI", intent: detector/clipboard}
+  - {say: "run the AI check on the transcript", intent: detector/transcript}
+  - {say: "is my resume a good fit for the data analyst role", intent: review/resume}
+  - {say: "how does my CV compare with the Acme posting", intent: review/resume}
+  - {say: "how well does my resume match the Frostline posting", intent: review/resume}
+
+negatives:
+  - copy the full note  # the recording isn't a note: it may ask, never run
+  - copy everything in the note
+  - The outcome of the match surprised the fans.
+  - I archived my old photos last weekend.
+  - My contact details changed in March.
+  - The talk with the director aired last night.
+  - The new shoes are a good fit.
+  - His resume listed three languages.
+  - The posting about the concert went up yesterday.
+  - Try the new soup recipe this weekend.
+  - The meeting moved to Friday morning.
+  - I like my computer, but the fan is noisy.
+  - We compared four tokenizers on the test set.
+  - The third run was the fastest.
+  - Remember to pick up eggs and butter.
+  - The talk went well, I believe.
+  - My notes from the lecture are on the shelf.
+  - The bus was early for once.
+  - He said the plan would be ready next month.
+  - Emacs is another editor people like.
+  - The clipboard manager on my laptop crashed.
+  - I typed the numbers into the sheet myself.
+  - The receptionist was helpful on the phone.
+  - This section is about the river.
+  - Give me a second to think.
+  - The forecast looks good for the picnic.
+  - She wrote the whole essay in one night.
+  - Our club's review meetings are relaxed.
+  - I want a better journaling habit.
+  - The video of the keynote is online.
+  - The voice software from years ago was slow.
+  - Drop by the library on your way back.
+  - Chores in the yard can wait until summer.
+  - The housing market here is tight this year.
+  - The letter was easy to follow.
+  - Proofreaders catch the small slips.
+  - The new range of phones ships in April.
+  - Every paragraph needs a clear point.
+  - Crop the pictures before you post them.
+  - My downloads folder is full of old installers.
+  - The chat with the neighbor took an hour.
+  - The last point in the talk was about cost.
+  - The due date is Monday, as the calendar says.
+  - He took notes through the entire seminar.
+  - Preheat the oven to one eighty.
+  - Finish the book before the trip.
+  - The branches from the storm covered the path.
+  - Type A blood is fairly common.
+  - Call me when you get home.
+  - The plugin list for that editor is long.
+  - I saved the photo to my phone.
+  - The end of the year is always hectic.
+  - Pause the song at the chorus.
+  - Listen to the second verse.
+  - The working group meets on Tuesdays.
+  - Close the door, it is cold in here.
+  - Warm rolls from the bakery down the road.
+  - The tracker on my bike stopped working.
+  - The app was slow all afternoon.
+  - I mailed three letters today.
+  - Please have a look at the attached photos.
+  - That is all I recall from the lesson.
+  - The bridge over the bay was closed for repairs.
+  - My MacBook screen has a scratch.

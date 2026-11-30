@@ -1,0 +1,36 @@
+__pycache__/
+*.py[cod]
+
+# PyCharm
+.idea/
+
+# recordings, transcripts, datasets and voiceprints: private or large, never committed
+notes/
+data/
+profiles/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.opus
+*.webm
+!server/warmup.wav
+
+# model weights (LoRA adapters, fine-tunes, ONNX models); adapters/<speaker>/adapter_config.json stays tracked
+models/
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.onnx
+*.safetensors
+
+*.log
+*:Zone.Identifier
+
+# local only: this computer's own settings, the phrases the scribe learns from you, and the names check's own lines
+/local.yaml
+/intents.local.yaml
+/names-allow.txt
+/server/vocab.local.txt

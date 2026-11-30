@@ -1,0 +1,11 @@
+# Words the live server should spell as written here (English sessions; one term per line, # starts a comment).
+# They go into Whisper's prompt for the whole session, so keep the list short: a long one makes Whisper invent
+# these words in silence. The server reads it when it starts.
+# The wake word: with it here, the server loses it less often at the start of a command, and writes no "computer"
+# that wasn't said. server/vocab.local.txt, if present (git ignores it), adds terms of your own.
+Computer
+vimBot
+vim
+clipboard
+dictation mode
+tracker task

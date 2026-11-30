@@ -1,0 +1,146 @@
+# The regression set for spoken commands (python -m s2t.commands eval; tests/test_commands.py runs it by rule alone
+# and with the matcher by meaning): lines written for these tests in the shapes the live server gives them (sentences
+# broken where a speaker pauses, commas lost, fillers, a word misheard, no wake word on a recording's first line),
+# each with the command it must make; and lines that must stay speech. The names are made up. The slots are checked
+# against the sample tracker of s2t/slots.py (SAMPLE): Frostline has one open application, Acme two and an archived
+# one, Oldfield only an archived one; the open windows are Notepad, Chrome showing the tracker, and Word. A command is `do` with, as the rule has them, `action`,
+# `text` (the words passed on, compared without case or end punctuation) and `source` (last, note, result). `lines`
+# is a command said across pauses, joined as the scribe joins held lines; `first_line: true` is a recording's first
+# line, taken without "computer"; `by_meaning: true` needs the matcher by meaning (skipped by rule alone); `ask: true`
+# lets the match be one that asks first; `refused: <words>` means the line is refused by its slots for a reason
+# holding those words (s2t/slots.py), and a line without it must not be; `world` changes the sample for one line.
+commands:
+  # vim and the clipboard
+  - {line: " Computer, with vim, turn the latest... clipboard copy. To title case", do: vim, action: clipboard, text: to title case}
+  - {line: " Computer, open the most recently copied text in vim.", do: vim, action: clipboard}
+  - {line: " Computer, vim the clipboard.", do: vim, action: clipboard}
+  - {line: " Computer, could you load the clipboard into vim?", do: vim, action: clipboard}
+  - {line: " Computer, vim, clipboard, strip the trailing spaces.", do: vim, action: clipboard, text: strip the trailing spaces}
+  - {line: " Computer, Vimba, edit the clipboard.", do: vim, action: clipboard}
+  - {line: " Use vim on what I just copied to number every line.", first_line: true, do: vim, action: clipboard, text: number every line}
+  - {line: " Computer, use vim on the newest clipboard item to sort it alphabetically", do: vim, action: clipboard, text: sort it alphabetically}
+  - {lines: [" Computer, run vim on the latest saved.", " Uh... clipboard item.", ". To indent every line by four spaces."], do: vim, action: clipboard, text: indent every line by four spaces}
+  - {line: " Computer, take what I copied into vim and clean it up a bit.", do: vim, action: clipboard, text: clean it up a bit, by_meaning: true}
+  - {line: " Computer. Vim. Swap the first two words.", do: vim, text: swap the first two words}
+  - {line: " computer vim uppercase the last word", do: vim, text: uppercase the last word}
+  - {line: " Computer, vim: capitalize every heading.", do: vim, text: capitalize every heading}
+  # the clipboard and typing
+  - {line: " That covers the budget. Computer, copy this.", do: clipboard, source: last}
+  - {line: " Computer. Type good morning everyone.", do: type, text: good morning everyone}
+  - {line: " Computer, type what's on the clipboard.", do: type, text: what's on the clipboard}
+  - {line: " Computer. Type it.", do: type, source: result}
+  # the scribe
+  - {line: " Computer, end the recording.", do: stop}
+  - {line: " Finish the recording.", first_line: true, do: stop}
+  - {lines: [" Computer,", ". Pause recording."], do: stop}
+  - {line: " Computer, next note.", do: notebook, action: take}  # no title: the scribe asks for one
+  - {line: " Computer, begin a new note.", do: notebook, action: take}
+  - {line: " Computer, start a fresh note.", do: notebook, action: take}
+  - {line: " On to the next topic. Computer, new paragraph.", do: paragraph}
+  - {line: " Computer, dictate.", do: dictation_on}
+  - {line: " Computer, type whatever I say.", do: dictation_on}
+  - {line: " Computer, that was: copy this.", do: learn, text: copy this, world: {unknown: true}}  # said after a phrase that was no command
+  # "I meant" as "that was", also "I meant to ..." and "no, I meant ..." in answer to "Run ...?"
+  - {line: " Computer, I meant list my notes.", do: learn, text: list my notes, world: {unknown: true}}
+  - {line: " Computer, I meant: vim the clipboard.", do: learn, text: vim the clipboard, world: {unknown: true}}
+  - {line: " Computer, I meant to call Frostline.", do: learn, text: call Frostline, world: {unknown: true}}
+  - {line: " Computer, no, I meant start over.", do: learn, text: start over, world: {unknown: true}}
+  - {line: " Computer, I meant tonight's list.", do: learn, text: tonight's list, world: {unknown: true}}  # "to" only as a word of its own
+  - {line: " Computer, I meant sing me a song.", do: learn, refused: nothing to teach}  # nothing waiting: nothing done
+  # the tracker
+  - {line: " Computer, tracker task: send Frostline the contract by Friday.", do: tracker, action: task, text: send Frostline the contract by Friday}
+  - {line: " Computer, open the tracker.", do: tracker, action: open}
+  - {line: " Computer, show me the board in the tracker.", do: tracker, action: open, text: the board}
+  - {line: " Computer, open Frostline in the tracker.", do: tracker, action: open, text: Frostline}
+  - {line: " Computer, log call from Frostline's office: the plan is set.", do: tracker, action: message, text: "Frostline's office: the plan is set"}
+  - {line: " Computer, log email to Acme. I attached the forms. Best.", do: tracker, action: message, text: "Acme. I attached the forms. Best"}
+  - {line: " Computer, log the copied email from Acme: they need two references.", do: tracker, action: message, text: "Acme: they need two references"}
+  - {line: " Computer, log a call with Sam at Acme yesterday about the schedule: it moved to Friday.", do: tracker, action: message, text: "Sam at Acme yesterday about the schedule: it moved to Friday"}
+  - {line: " Computer, note that the Acme call went long.", do: notebook, action: add}  # a note, not a message
+  # the slot checks: refused before the command runs, each with its reason (`refused`)
+  - {line: " Computer, log an email from Acme tomorrow: the offer is coming.", do: tracker, action: message, refused: tomorrow is still to come}
+  - {line: " Computer, log a call with Acme: the start date is next Monday.", do: tracker, action: message, text: "Acme: the start date is next Monday"}  # a day in the notes is what was said
+  - {line: " Computer, take notes on Thursday.", do: notebook, action: take, refused: is a day, not a title}
+  - {line: " Computer, take notes in my journal.", do: notebook, action: take, refused: means the journal}
+  # typing into a named window, and what "that" and "it" stand for
+  - {line: " Computer, type good night into Notepad.", do: type, text: good night}  # into Notepad, brought to the front first
+  - {line: " Computer, type she ran into the kitchen.", do: type, text: she ran}  # "the kitchen" may be a window newer than the listing: the command looks again, finds none, and types the words as said
+  - {line: " Computer, type we meet in the lobby at noon into Notepad.", do: type, text: we meet in the lobby at noon}  # the last "in"/"into" names the window
+  - {line: " Computer, type the words log in into Notepad.", do: type, text: log in}
+  - {line: " Computer, type it into Word.", do: type, source: result}  # the last result the bot showed, into Word
+  - {line: " Computer, type whatever I say into Notepad.", do: dictation_on}
+  - {line: " Computer, copy this.", do: clipboard, source: last, refused: nothing has been said yet, world: {said: false}}
+  - {line: " Computer, type it into Notepad.", do: type, source: result, refused: no result yet, world: {result: false}}
+  - {line: " Computer, note this.", do: notebook, action: add, source: last, refused: nothing has been said yet, world: {said: false}}
+  # asking the tracker, and opening more precisely
+  - {line: " Computer, open my notes on the reading group.", do: notebook, action: open}  # a note, not a tab
+  - {line: " Computer, compare my resume with the Acme posting.", do: review}  # the resume review, not the postings page
+  - {line: " Computer, does my CV match the Acme role?", do: review, text: does my CV match the Acme role}  # "CV" read as the resume (s2t/canon.py), passed on as said
+  - {line: " Computer, add bread to the shopping list.", do: notebook, action: add, text: bread}
+  - {line: " Computer, could you show me my applications?", do: tracker, action: open, text: could you show me my applications, by_meaning: true}
+  # an answer to "which one?"
+  - {line: " Computer? 3.", do: choose}
+  - {line: " Computer. The third one.", do: choose}
+  # the notebook
+  - {line: " Computer, note: call the plumber.", do: notebook, action: add, text: call the plumber}
+  - {line: " The plumber comes at nine. Computer, note that.", do: notebook, action: add, source: last}
+  - {line: " Computer, add to the shopping list. Rice and lentils.", do: notebook, action: add, text: Rice and lentils}
+  - {line: " Computer, take notes on the budget meeting.", do: notebook, action: take}
+  - {line: " Computer, show my notes.", do: notebook, action: open}
+  - {line: " Computer, list the notes.", do: notebook, action: list}
+  - {line: " Computer, show the notes folder.", do: notebook, action: open}
+  - {line: " Computer, open this note.", do: notebook, action: open}
+  - {line: " Computer, I'd like to read through my notes.", do: notebook, action: open, by_meaning: true}
+  - {line: " That's the summary. Computer, close the note.", do: notebook, action: end}
+  - {line: " Computer, finish this note.", do: notebook, action: end}  # with no note being taken it ends the recording
+  # files and the AI-text detector
+  - {line: " Computer, let me choose a file for an AI check", do: detector, action: file, text: let me choose a file for an AI check}
+  - {line: " Computer, run an AI check on sales resume 6. In the download folder.", do: detector, action: file, text: run an AI check on sales resume 6. In the download folder}  # s2t/files.py: the folder holds the search, and isn't part of the name
+  - {line: " computer how much of the newest download was written by AI", do: detector, action: file, text: how much of the newest download was written by AI}
+  - {line: " computer, check the latest download, for AI generated text.", do: detector, action: file, text: "check the latest download, for AI generated text"}
+  - {line: " computer, I'd like to pick a document and check it for AI content.", do: detector, action: file, text: I'd like to pick a document and check it for AI content}
+  - {line: " Computer, check this file for AI.", do: detector, action: file}
+  - {line: " Computer, use the file project summary and check it for AI.", do: detector, action: file, text: use the file project summary and check it for AI}
+  - {line: " Was this file written by AI?", first_line: true, do: detector, action: file}
+  - {line: " Computer, scan the clipboard for AI.", do: detector, action: clipboard}
+  - {line: " Computer, check the recording for AI.", do: detector, action: transcript}
+  - {line: " Computer, check this transcript for AI.", do: detector, action: transcript}
+  - {line: " Computer, select a file.", do: files, action: choose}
+  - {line: " Computer, use the file travel budget.", do: files, action: named, text: travel budget}
+  - {line: " Computer, open the file picker.", do: files, action: dialog}
+  - {line: " Computer, show the file dialog.", do: files, action: dialog}
+  - {line: " Computer, bring up the file chooser.", do: files, action: dialog}
+  - {line: " Computer, drop the file.", do: files, action: forget}
+  - {line: " Computer, show me my latest files.", do: files, action: choose, by_meaning: true}
+  # a resume's fit for a job, by the resume review: a company whose name ends in "AI" and a folder named in the
+  # request mustn't make it an AI-text check, and Whisper's split "suit ability" is still "suitability"
+  - {line: " computer, check the suit ability for the analyst role at Brightline AI. Using the resume, Gordan Example resume, analyst draft. Which is in the documents folder.", do: review, text: "check the suit ability for the analyst role at Brightline AI. Using the resume, Gordan Example resume, analyst draft. Which is in the documents folder"}
+  - {line: " computer, using the file, Jordan Example resume, analyst draft from the documents folder. Check suitability for the analyst role at Brightline AI.", do: review, text: "using the file, Jordan Example resume, analyst draft from the documents folder. Check suitability for the analyst role at Brightline AI"}
+  - {line: " Computer, check suitability for Brightline AI Data Analyst using the resume Jordan Example Analyst Draft in the documents folder.", do: review}
+  - {line: " Computer, does my resume suit the Acme opening?", do: review}
+  - {line: " Computer, review my resume for the Frostline platform engineer position.", do: review}
+
+speech:
+  # a command without "computer" is speech, as every command needs the wake word, and the scribe notes in its log
+  # that it heard a command without it; "No." and "Number three." would be noted only while a question waits for them
+  - " oh well stop recording"
+  - " alright stop recording now"
+  - " Computer, copy the entire note."  # the recording isn't a note (by meaning it may ask, never run)
+  - " Pause recording."
+  - " End the recording now."
+  - " Number three."
+  - " My computer froze this morning."
+  - " Computer science is hard."
+  - " I sold my computer. Copy that."
+  - " Never stop recording."
+  - " They stopped recording the concert after an hour."
+  - " No."
+  - " Note that the shop closes at six."
+  - " Use the side door after eight."
+  - " Vim takes a while to learn."
+  - " The clipboard on my phone keeps old links."
+  - " Computer, the talk went fine, I suppose."
+  - " Computer, make something nice out of all this."
+  - " The report on AI safety is due on Monday."
+  - " I checked the tracker this morning."
+  - " Computer, the tracker looks different today."

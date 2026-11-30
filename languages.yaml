@@ -1,0 +1,146 @@
+# Language of the recordings, for the transcriber when --langs doesn't name it. The transcriber is a repo of its own,
+# beside this one, and reads its own copy of this file; here live captions read only the profiles below.
+#   auto           one language, found from each recording (Whisper hears Malayalam as Tamil, so name ml)
+#   one code       one language, e.g. hi
+#   several codes  the speakers mix these languages, even inside a sentence, e.g. ml and en
+# In the transcriber's copy, uncomment codes to change the default, or choose for one run:
+#   python -m transcriber.offline talk.wav --langs ml,en
+# Codes are Whisper's (all 100 listed). Live captions take one: server/live.sh --lang hi
+languages:
+  - auto
+  # - ml    # Malayalam
+  # - en    # English
+  # - af    # Afrikaans
+  # - sq    # Albanian
+  # - am    # Amharic
+  # - ar    # Arabic
+  # - hy    # Armenian
+  # - as    # Assamese
+  # - az    # Azerbaijani
+  # - ba    # Bashkir
+  # - eu    # Basque
+  # - be    # Belarusian
+  # - bn    # Bengali
+  # - bs    # Bosnian
+  # - br    # Breton
+  # - bg    # Bulgarian
+  # - yue   # Cantonese
+  # - ca    # Catalan
+  # - zh    # Chinese
+  # - hr    # Croatian
+  # - cs    # Czech
+  # - da    # Danish
+  # - nl    # Dutch
+  # - et    # Estonian
+  # - fo    # Faroese
+  # - fi    # Finnish
+  # - fr    # French
+  # - gl    # Galician
+  # - ka    # Georgian
+  # - de    # German
+  # - el    # Greek
+  # - gu    # Gujarati
+  # - ht    # Haitian Creole
+  # - ha    # Hausa
+  # - haw   # Hawaiian
+  # - he    # Hebrew
+  # - hi    # Hindi
+  # - hu    # Hungarian
+  # - is    # Icelandic
+  # - id    # Indonesian
+  # - it    # Italian
+  # - ja    # Japanese
+  # - jw    # Javanese
+  # - kn    # Kannada
+  # - kk    # Kazakh
+  # - km    # Khmer
+  # - ko    # Korean
+  # - lo    # Lao
+  # - la    # Latin
+  # - lv    # Latvian
+  # - ln    # Lingala
+  # - lt    # Lithuanian
+  # - lb    # Luxembourgish
+  # - mk    # Macedonian
+  # - mg    # Malagasy
+  # - ms    # Malay
+  # - mt    # Maltese
+  # - mi    # Maori
+  # - mr    # Marathi
+  # - mn    # Mongolian
+  # - my    # Myanmar
+  # - ne    # Nepali
+  # - no    # Norwegian
+  # - nn    # Nynorsk
+  # - oc    # Occitan
+  # - ps    # Pashto
+  # - fa    # Persian
+  # - pl    # Polish
+  # - pt    # Portuguese
+  # - pa    # Punjabi
+  # - ro    # Romanian
+  # - ru    # Russian
+  # - sa    # Sanskrit
+  # - sr    # Serbian
+  # - sn    # Shona
+  # - sd    # Sindhi
+  # - si    # Sinhala
+  # - sk    # Slovak
+  # - sl    # Slovenian
+  # - so    # Somali
+  # - es    # Spanish
+  # - su    # Sundanese
+  # - sw    # Swahili
+  # - sv    # Swedish
+  # - tl    # Tagalog
+  # - tg    # Tajik
+  # - ta    # Tamil
+  # - tt    # Tatar
+  # - te    # Telugu
+  # - th    # Thai
+  # - bo    # Tibetan
+  # - tr    # Turkish
+  # - tk    # Turkmen
+  # - uk    # Ukrainian
+  # - ur    # Urdu
+  # - uz    # Uzbek
+  # - vi    # Vietnamese
+  # - cy    # Welsh
+  # - yi    # Yiddish
+  # - yo    # Yoruba
+
+# Model for every utterance unless a profile below says otherwise (Whisper name or local checkpoint)
+model: large-v3-turbo
+
+# How to decode <code>. On its own (one language) only model applies, and in live captions model and
+# live_prompt. When languages are mixed, the profile of the first non-English one decides the rest:
+#   model              checkpoint used instead of the default model; in a mix with English, except
+#                      for utterances the default model is sure are English (language-ID probability
+#                      above english_threshold), which the default model transcribes
+#   token              language token(s) each utterance is decoded under: a code; a list such as
+#                      [ml, en], decoded under both at once; or auto = detected per utterance,
+#                      choosing only among the selected languages
+#   prompt             example sentence written the way the transcript should look; Whisper
+#                      copies its style, so each language stays in its own script
+#   live_prompt        the same for live captions (server/live.sh --lang <code>), given as a fixed prompt
+# Best settings measured on code-switched, Malayalam-only and English-only test clips.
+profiles:
+  ml:
+    # Stock Whisper calls Malayalam "Tamil" and writes it in Devanagari. This is
+    # thennal/whisper-medium-ml (a Malayalam fine-tune of whisper-medium) with decoder adapters
+    # trained on MLENSPEECH code-switched speech (CC-BY-4.0, 4 of its 5 speakers): Malayalam
+    # in Malayalam script, English words in Latin script. Rebuild: the transcriber's train/finetune_codeswitch.py.
+    # The author's own fine-tune: its weights aren't published, so --lang ml works only on the author's computer.
+    model: ~/.cache/s2t/models/ml-en-cs-v1/model.pt
+    english_threshold: 0.999
+    token: ml  # beat [ml, en] on mixed sentences: 8.3 vs 8.8 % CER known speakers, 13.0 vs 13.3 new
+    # Streaming, this model translates Malayalam into English unless prompted. On 3 mixed sentences
+    # (on the CPU) live CER was 88 % without it, 57 % with it; offline 19 %. LocalAgreement 64 %
+    live_prompt: "ഇപ്പൊ ഒരു companyക്ക് നാലഞ്ചു goods produce ചെയ്യുന്നുണ്ട്"
+  hi:
+    token: en
+    prompt: "Kundalini Yoga के द्वारा Kundalini ऊर्जा (enlightenment energy) को yoga postures, breathing exercises, mantras और visualizations के माध्यम से जागृत किया जाता है।"
+  es:
+    token: auto  # a mixed-language prompt makes Whisper write plain English in Spanish
+  zh:
+    token: auto

@@ -1,0 +1,119 @@
+# The author's own tools, as the author's local.yaml sets them up. These sections set up tools that exist only on the
+# author's computer: vimBot and its model, the tracker, the AI-text detector and the resume review.
+# They won't work out of the box anywhere else; they are published to show how the author's setup is wired. The scribe,
+# the notes page and the usage counts read local.yaml on top of actions.yaml (s2t/config.py): a section there replaces
+# the same keys of that section in actions.yaml and leaves the rest, and a tool whose section is missing has no commands
+# at all (s2t/commands.py). The paths below are placeholders. Git ignores local.yaml; the tests and the commands eval
+# read this file instead.
+
+# vimBot (../vimBot) answers "computer, vim: ..." through its MCP server, given the text and cursor of the vim you
+# started as `vim --servername VIM` (needs vim-gtk3); the command lands on that vim's command line for you to check
+# and press Enter, and on the clipboard. The model behind it runs separately (vLLM, ~13.5 GB of GPU memory): the
+# scribe offers to start it, and to stop it after idle_minutes without a vim command and when the scribe quits.
+# "Computer, edit the clipboard" puts the clipboard's text in a new file in `folder` and opens it in a new terminal
+# window, in a vim that can touch nothing outside that folder; vimBot works on it while it is open. Each save keeps
+# a numbered copy (name.1.txt, ...; name.0.txt is the original) and goes onto the clipboard; when the window closes,
+# Win+V history opens so you can pick the original, a vimBot command or a saved version.
+vim:
+  # dir: vimBot's folder, and mcp: the command that starts its MCP server there (full paths, without ~)
+  dir: /path/to/vimBot
+  mcp: [/path/to/vimBot-env/bin/python, scripts/serve/mcp_server.py, --endpoint, http://127.0.0.1:8011]
+  model: http://127.0.0.1:8011
+  servername: VIM
+  idle_minutes: 10
+  folder: ~/vimbot-edits
+
+# Words said after "computer" that no rule takes and that are near no example by meaning (s2t/guess.py) are asked of
+# vimBot's model, the one above (vim: model:): it picks the command they mean, or none, from the commands nearest by
+# meaning, given with examples, and every other one, given by name; nothing leaves this computer. Nothing it picks runs
+# without your yes, and each step is said as it happens:
+#   no command matched "what have I jotted down so far" (nearest by meaning: ...): asking vimBot's model to pick ...
+#   vimBot's model (qwen3.5-4b) picked "computer, list my notes" (notebook/list) in 0.9 s; nothing runs ...
+#   Run "computer, list my notes" for "what have I jotted down so far"? (vimBot's model's pick)
+#   running "computer, list my notes", since you said yes to vimBot's model's pick
+#   ... what the command says ...
+#   Save "what have I jotted down so far" as a way to say "computer, list my notes"? Then next time those words
+#   run it without a question, and without vimBot's model
+# No to "Run ...?" runs nothing, and "computer, I meant <the command>" (or "that was: ...") then saves the words as a
+# way to say that one ("no, I meant ..." is both at once); no to "Save ...?" saves nothing. Every consultation (also
+# one the model wasn't asked for: not running, declined) is kept in `trace`, one line of JSON each: when, the
+# recording and place, the words, the nearest commands, the prompt and the model's raw answer, its pick, your answers,
+# whether it ran and how that ended, whether the words were saved, and an "I meant ..." said about them afterwards (a
+# line of its own, read back into its entry). `python -m s2t.guess` shows the last ten (--last N, --json). The words themselves stay in the note, as any that are no
+# command do. When the model isn't running, the scribe asks whether to start it (about 13.5 GB of GPU memory, a minute
+# or two) until you say no, then not again while it runs; once started, it is offered to be stopped after idle_minutes
+# unused, like vimBot's. enabled: false keeps the model out of it (not "off:", which YAML reads as false itself).
+guess:
+  enabled: true
+  # trace: ~/.cache/s2t/guesses.jsonl   (the default)
+  # nearest: 8   (commands given with their examples; the rest by name)
+
+# The folders this computer's file commands look in ("computer, choose a file"), two levels deep: on the
+# author's computer, the Windows Documents and Downloads folders.
+files:
+  folders: [~/Documents, ~/Downloads, notes, ~/vimbot-edits]
+
+# The AI-text detector (a backend on this computer): "computer, check the file for AI" scores the current file,
+# "check the clipboard for AI" / "check this note for AI" the text; the verdict shows on screen, and a PDF report
+# marking each passage of about 100 words human-written, AI-assisted or AI-generated (s2t/sinks/ai_report.py, drawn
+# by `python`: the detector's own, which has reportlab) is saved next to the file (<name>.ai-check.pdf, never
+# offered as a file to check) and opened. If it isn't running, the scribe runs `start` in `dir` without asking
+# (its own default port, 8000, is the tracker's). Its first scan loads a model of about 8 GB on the GPU, so
+# the scribe offers to stop a vimBot model server it started first; and once the check is done (the report drawn,
+# its passages' scans in the detector's trash), it stops the detector, whoever started it, so each check starts it
+# anew. The admin key is read from key_file.
+detector:
+  url: http://127.0.0.1:8002
+  dir: ~/path/to/detector/backend  # the backend's folder, where start runs
+  module: detector_backend  # the backend's Python module: how its processes are known, to stop them
+  start: HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 uv run --offline python -m detector_backend serve --port 8002
+  # key_file: <dir>/.data/admin.key   (the default)
+  # model: <a model id from GET /v1/models>   (the default: the workspace's default model)
+  # python: <dir>/.venv/bin/python   (the default)
+
+# A resume's fit for a job (s2t/sinks/review.py): the scribe finds the resume by the name said, then opens `command`
+# (Claude Code) in a terminal window beside its own, in `dir`, asked to use `skill` on the words as heard and that
+# resume; you answer it there, and the skill records the review. This one command leaves the computer: Claude Code
+# runs in the cloud, so the resume and the posting are sent to it. Each request is kept in ~/.cache/s2t/reviews/.
+review:
+  dir: ~/path/to/tracker  # where Claude Code starts: the tracker's folder, where the review is kept
+  skill: resume-review  # the Claude Code skill it is asked to use
+  command: ~/path/to/claude-code  # the program the review window starts: Claude Code
+
+# The tracker's basic commands, a company named as the tracker spells it; when the company has several applications
+# the scribe asks which ("computer, two", or the number key). This repo has these only; the author's computer has
+# many more, from a folder of local commands (local_tools: below).
+#   "Computer, tracker task: send Frostline the contract by Friday."   a task, linked to that company's application,
+#                                                                       due that Friday
+#   "Computer, log call with Frostline: they want a second meeting."    a message (call, email, text; "from"/"with"
+#                                                                       received, "to" sent)
+#   "Computer, log a call with Jane at Frostline yesterday about the slides: they liked them."   a message with its
+#                                                                       contact, when it was, its subject; "log the
+#                                                                       copied email from Frostline" takes the
+#                                                                       clipboard's text as the message
+# If the tracker isn't running, the scribe asks, then runs `start` in `dir` (make serve builds the website first).
+# And it opens the tracker, starting it first without asking (opening it is what was asked):
+#   "Computer, open the tracker."                 a page of it that a browser (Firefox, Chrome, Edge) has open comes
+#                                                 to the front, its tab chosen; else it opens in the browser
+#   "Computer, open the board in the tracker."    one of its pages: dashboard, board, applications, companies,
+#                                                 analytics, settings
+#   "Computer, open Frostline in the tracker."    that company's application ("open the Acme data analyst application
+#                                                 in the tracker"), or a choice of them
+# Pages open at the first address in `website` that answers: `make dev`'s site while it runs, else the tracker's;
+# their titles end with `app_name` ("Board · Tracker"). `browser` opens them with another program, e.g.
+# [C:\Program Files\Google\Chrome\Application\chrome.exe, --app={url}] for a window of its own; without it, the
+# default browser. Windows may keep a page behind the window you're in (a program in the background can't always take
+# the focus): its taskbar button flashes then, and the scribe says so.
+
+tracker:
+  url: http://127.0.0.1:8000
+  dir: ~/path/to/tracker  # the tracker's folder, where start runs
+  start: make serve
+  website: [http://localhost:5173, http://127.0.0.1:8000]  # what these do: the notes above
+  # app_name: Tracker   (the default: the end of its pages' titles)
+  # browser: ['C:\Program Files\Google\Chrome\Application\chrome.exe', '--app={url}']
+
+# Commands of your own, kept outside this repo (s2t/local_tools.py): a folder with rules (actions.yaml), examples
+# (intents.yaml) and a Python package (s2t_local/) that adds them to the scribe. The author's other commands live in
+# one.
+# local_tools: ~/path/to/your/commands

@@ -1,0 +1,374 @@
+# Spoken commands for the scribe (python -m s2t.scribe). Say the wake word at the start of a sentence, then a
+# command, then pause, or press Enter in the scribe's window to act at once. A command with a fixed phrase runs
+# after `settle` seconds of quiet; one that takes your words (vim, edit the clipboard, tracker task, type) after three
+# times that (4.5 s), and one still missing its words ("computer, use vim on the..."), after four times (6 s),
+# since you may still be finding them. Until it runs, what you say next is part of it ("computer, use vim on the
+# last saved... um... clipboard... to make it lowercase"), up to three lines in all, so to dictate right after
+# such a command, press Enter or let the pause run. Commands show in white, marked », and stay out of the note.
+# Speak after the high beep: it means the microphone is live (the hotkey's two rising beeps only mean the scribe
+# is starting); a recording's first line still counts as a command without "computer" for the rules marked bare.
+# Every other command needs "computer", "stop recording" and the answers to the scribe's questions included. The
+# live server sometimes writes other words for it, so a line that says nothing but such a command without it shows
+# in the scribe's log as 'heard "stop recording" without "computer", so not run', in case the wake word was lost.
+#
+#   "Computer, copy that."               copies the speech just before it to the Windows clipboard
+#   "Computer, type hello world."        types into the focused Windows window
+#   "Computer, vim: delete this line."   asks vimBot for a vim command (see vim: in local.example.yaml)
+#   "Computer, edit the clipboard."      opens the clipboard's text in a new vim, kept to vim: folder
+#   "Computer, tracker task: send Frostline the contract by Friday."   adds a task in the tracker (see
+#                                        local.example.yaml)
+#   "Computer, log a call with Frostline: they want a second meeting."   logs a message there
+#   "Computer, open the tracker."        brings its page forward if a browser has it open, else opens it
+#   "Computer, choose a file."           lists recent files to pick from by number (see files: below)
+#   "Computer, check the file for AI."   scores the chosen file with the AI-text detector (see local.example.yaml)
+#   "Computer, check suitability for the Frostline data analyst role using the resume Analyst Draft in my
+#    documents."                          opens Claude Code beside this window to review it (see local.example.yaml)
+#   "Computer, note: buy milk."           adds a line to today's journal page (see notebook: below)
+#   "Computer, add to the shopping list: eggs."   adds a line to that note, made the first time it is named
+#   "Computer, take notes on the Frostline meeting." ... "Computer, end the note."   what you say in between
+#   "Computer, new note."                asks what the text note is called; your next line, after "computer", names it
+#   "Computer, open my notes."           every note on the notes page, in the browser (see notebook: below)
+#
+# vimBot, the tracker, the AI-text detector and the resume review are the author's own tools: their commands work
+# only on the author's computer (README, "Only on the author's computer"). For the tracker, this file has the basic
+# commands only; the author's computer has many more, from a folder of local commands (README, "Your own commands").
+
+wake_word: computer
+settle: 1.5  # seconds; matches server/live.sh's --pause-segmentation-seconds, so a command always ends its line
+
+# Rules are tried in order; the first whose `say` matches the whole phrase wins. `say` is a regular expression
+# (case doesn't matter), and a named group such as (?P<text>...) passes those words on. Quote "yes" and "no":
+# YAML reads them bare as true and false.
+#   do:    stop, new_note, paragraph, dictation_on, dictation_off, "yes", "no", choose   (built in)
+#          clipboard, type, file, http, shell, vim, tracker, notebook, files, detector, review   (act on
+#          the text, or on what the rule names)
+#   text:  last (the speech just before the command), note (this recording's transcript so far), result (vimBot's
+#          last command);
+#          without it, the (?P<text>...) group
+#   runs_on: true   the (?P<text>...) words may go on past the end of the sentence, up to your pause (three
+#          sentences in all); otherwise more words before the pause make the command count as dictation
+#   wait: false     a command with (?P<text>...) runs at the first pause; otherwise it waits for a longer one
+#          (4.5 s) or Enter, since you may still be finding the words
+#   bare: true      the recording's first line counts as this command even without the wake word, which may have
+#          been said before the microphone was live; only for phrases that can't be ordinary speech
+#   alone: true     a line that is nothing but this command (give or take two words: what the server may have
+#          written for "computer") said without the wake word is noted in the log as heard without it, and not run
+#          ("don't stop recording" isn't noted). alone: asked notes it only while the scribe waits for this answer to
+#          a question or a choice
+#   score: 0.8      a catch-all, less sure than the other rules: what the phrase means (intents.yaml) is weighed
+#          against it and wins when it scores higher and brings words the rule didn't cut out
+#   defer: true     takes nothing: a phrase this rule matches is left to what it means, as if neither it nor any
+#          rule after it had matched (a folder of your own commands uses it to keep a phrase from this file's rules)
+# Before the rules see a phrase, each thing it names is put in one spelling (s2t/canon.py): "the most recently
+# copied item", "what I just copied" and "flip board" all read "the clipboard", "Vimbit" reads "vimbot", "CV" and
+# the accented spellings read "resume".
+# A phrase none of these match is tried by meaning next, against the examples in intents.yaml (s2t/intents.py):
+# near enough runs, middling asks "Did you mean ...?", and one that is nothing near either is asked of vimBot's model
+# (on the author's computer: see guess: in local.example.yaml), whose pick is asked about the same way. A phrase you
+# confirm is saved into intents.local.yaml if you say so when asked; after a no, "computer, I meant <the command>" (or
+# "that was: ...") saves it as a way to say that one.
+commands:
+  - say: '(?:stop|end|finish|pause) (?:the )?recording(?: now)?'
+    do: stop
+    bare: true
+    alone: true  # the server may write other words for "computer" here: noted, though not run
+  # "new note" with no title: the scribe asks what the text note is called, and your next line, after "computer", names
+  # it (s2t/dispatch.py _note_title); "new note called <name>" names it at once (the notebook's rules below)
+  - say: (?:(?:open|start|begin) (?:a )?)?(?:new|fresh|next) note
+    do: notebook
+    action: take
+    bare: true
+  # teaches the last unrecognized phrase: "computer, that was: edit the clipboard", "computer, I meant edit the
+  # clipboard", "I meant to edit ...", and "no, I meant ..." in answer to "Run ...?" or "Did you mean
+  # ...?" (it drops the question, so nothing runs; written "No. I meant ...", the "no" is a sentence and an answer of
+  # its own, and the rest speech); with no phrase waiting to be taught it is refused, or read by meaning (its slot)
+  - say: '(?:(?:that|this|it) was|(?:no[\W_]+)?i meant(?:[\W_]+to(?=\s))?)[\W_]*(?P<text>.+)'
+    do: learn
+    wait: false  # a command's name, not an instruction: no need to wait for more words
+  - say: new paragraph
+    do: paragraph
+  # "type what I say into Notepad": every line goes into that window, brought to the front each time
+  - say: '(?:dictation mode on|type (?:what|whatever) i say|dictate)(?:[\W_]+(?:in|into)[\W_]+(?P<window>[^.,;:!?]+))?'  # not the words "what I say", typed by the type rule below
+    do: dictation_on
+    bare: true
+  - say: dictation mode off
+    do: dictation_off
+    bare: true
+  - say: "yes"
+    do: "yes"
+    alone: asked
+  - say: "no"
+    do: "no"
+    alone: asked
+  # answers "which one?": "computer, two", "number two", "option two", "the second one", "first", "choose 2", ...
+  - say: '(?:(?:number|option|choose|pick|the) )*(?P<n>[1-9](?:st|nd|rd|th)?|one|two|three|four|five|six|seven|eight|nine|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)(?: one)?'
+    do: choose
+    alone: asked
+  - say: copy (that|this)
+    do: clipboard
+    text: last
+  - say: 'type it(?:[\W_]+(?:in|into)[\W_]+(?P<window>[^.,;:!?]+))?'  # "type it into Notepad": the last result, into that window
+    do: type
+    text: result
+  # "type hello world into Notepad": the words, then the window to type into (brought to the front first), split at
+  # the last "in"/"into" ("type I am in the office tomorrow into Notepad"); the window named is checked against the
+  # open windows (s2t/slots.py), and if none is called that, the words are typed as said ("type I walked into the
+  # room")
+  - say: 'type\b(?:[\W_]+(?:the words?|out|(?:in|into) the window))?[\W_]*(?P<text>.+)[\W_]+(?P<into>in|into)[\W_]+(?P<window>[^.,;:!?]+)'
+    do: type
+  - say: 'type\b(?:[\W_]+(?:the words?|out|(?:in|into) the window))?[\W_]*(?P<text>.+)'  # "type the words ...", "type out ...": not those words
+    do: type
+  # Only on the author's computer: the commands below need the author's own vimBot, set up in local.yaml
+  # (local.example.yaml shows how). On a computer without it, saying one makes no command; the words stay in the note.
+  # "edit the clipboard", "vim the clipboard", "vimBot, open the clipboard", "use vim on the last saved clipboard
+  # to ...": an instruction may follow "to", "and" or "so". Whisper sometimes hears "clipboard" as "flipboard" or
+  # "clip board", and "vimBot" as "vim bot", "Vimbit", "Vimba" or "vimB" (server/vocab.txt makes it "vimBot" more
+  # often).
+  - say: '(?:(?:use|open|run|start|launch)[\W_]+)?vim(?:[\W_]*b(?:ot|it|a)?)?(?:[\W_]+(?:on|with|for|in|using|to|the|last|latest|saved|copied|my|current|items?|from|text|of|contents?|what|whatever|i|just))*[\W_]+(?:clip|flip)[\W_]*board(?:[\W_]+(?:text|contents?|command|items?))?(?:[\W_]+(?:to|and|so)\b)?[\W_]*(?P<text>.*)'
+    do: vim
+    action: clipboard
+    bare: true
+  - say: '(?:vim(?:[\W_]*b(?:ot|it|a)?)?[\W_]+)?(?:edit|open)[\W_]+(?:the[\W_]+)?(?:clip|flip)[\W_]*board(?:[\W_]+(?:text|contents?))?(?:[\W_]+(?:in|with)[\W_]+vim(?:[\W_]*b(?:ot|it|a)?)?)?(?:[\W_]+(?:to|and|so)\b)?[\W_]*(?P<text>.*)'
+    do: vim
+    action: clipboard
+    bare: true
+  - say: '(?:use[\W_]+)?vim(?:[\W_]*b(?:ot|it|a)?)?[\W_]+to[\W_]+(?P<text>.*(?:clip|flip)[\W_]*board.*)'  # "use vimBot to make the clipboard lowercase"
+    do: vim
+    action: clipboard
+    bare: true
+  # "vim" and "clipboard" anywhere else: opens it, with the words from a "to" on as the instruction ("convert what's
+  # on the clipboard to lowercase using vim"), or with none. A catch-all: the phrase's meaning may win over it
+  # ("put what I copied into vim and tidy it up" keeps "tidy it up" that way).
+  - say: '(?=.*\bvim)(?=.*(?:clip|flip)[\W_]*board).*?(?:\b(?P<text>to\b(?![\W_]*vim)[\W_]*[^.!?]+?)(?:[\W_]+(?:using|with|in|via)[\W_]+vim(?:[\W_]*b(?:ot|it|a)?)?)?)?[\W_]*'
+    do: vim
+    action: clipboard
+    bare: true
+    score: 0.8
+  - say: '(?:use[\W_]+vim(?:[\W_]*b(?:ot|it|a)?)?(?:[\W_]+to\b|[:,])|vim(?:[\W_]*b(?:ot|it|a)?)?\b)[\W_]*(?P<text>.+)'  # "use vim on ..." alone isn't an instruction yet
+    do: vim
+  # Only on the author's computer: the commands below need the author's own tracker, set up in local.yaml
+  # (local.example.yaml shows how). On a computer without it, saying one makes no command; the words stay in the note.
+  # This repo shows its basic commands only; the author's computer has many more, from a folder of local commands.
+  # "tracker task: send Frostline the contract by Friday": a task, linked to Frostline's application, due Friday
+  - say: tracker task\b[\W_]*(?P<text>.+)
+    do: tracker
+    action: task
+    bare: true
+    runs_on: true
+  # "log call with Frostline: they want a second meeting"; "log a thank-you email to Frostline"; "log the copied email
+  # from Frostline" (the clipboard's text is the message); "log a call with Jane at Frostline yesterday about the
+  # contract: ..." (a contact, when, a subject)
+  - say: 'log (?:a |an |the |this |that |my )?(?:(?P<kind>thank[\W_]*you|follow[\W_]*up|scheduling) )?(?:(?P<copied>copied|pasted|clipboard) )?(?P<channel>phone call|call|email|text message|text|message|voicemail|dm)(?P<copy>(?: (?:that is |that''s |which is )?(?:on|from|in) (?:the |my )?clipboard| i copied| i pasted| copied)?) (?P<direction>with|from|to)\b[\W_]*(?P<text>.+)'
+    do: tracker
+    action: message
+    bare: true
+    runs_on: true
+  # "open the tracker", "switch to the tracker", "pull up my tracker website"; with a page, "show me the board in the
+  # tracker", "open Frostline in the tracker", "open the tracker for Frostline"
+  - say: '(?:(?:can|could|would) you[\W_]+)?(?:please[\W_]+)?(?:(?:open|show me|show|display|bring up|bring|pull up|pull|go to|switch to|take me to|launch(?:es)?|start|load|view)[\W_]+)?(?:up[\W_]+)?(?:the[\W_]+|my[\W_]+|a[\W_]+)?track(?:er|ing(?=[\W_]+(?:app|application|site|website|web[\W_]*site)\b))(?:[\W_]+(?:app|application|website|web[\W_]*site|site|web[\W_]*page|page|tab|window))?(?:[\W_]+up)?(?:[\W_]+please)?'
+    do: tracker
+    action: open
+    bare: true
+  - say: '(?:(?:can|could|would) you[\W_]+)?(?:please[\W_]+)?(?:open|show me|show|display|bring up|pull up|go to|switch to|take me to|let me see|let me look at|look at|view|find|see)[\W_]+(?:up[\W_]+)?(?P<text>.+?)[\W_]+(?:in|on|from|inside)[\W_]+(?:the[\W_]+|my[\W_]+|a[\W_]+)?track(?:er|ing(?=[\W_]+(?:app|application|site|website|web[\W_]*site)\b))(?:[\W_]+(?:app|application|website|web[\W_]*site|site))?(?:[\W_]+please)?'
+    do: tracker
+    action: open
+    bare: true
+    wait: false  # the page's name is said: no need to wait for more words
+  - say: '(?:(?:can|could|would) you[\W_]+)?(?:please[\W_]+)?(?:open|show me|show|display|bring up|pull up|go to|switch to|take me to|launch(?:es)?|start|load|view)[\W_]+(?:up[\W_]+)?(?:the[\W_]+|my[\W_]+|a[\W_]+)?track(?:er|ing(?=[\W_]+(?:app|application|site|website|web[\W_]*site)\b))(?:''s)?(?:[\W_]+(?:app|application|website|web[\W_]*site|site))?(?:[\W_]+(?:for|to|on|at|with|and[\W_]+(?:go[\W_]+to|show(?:[\W_]+me)?|open)))?[\W_]+(?P<text>.+)'
+    do: tracker
+    action: open
+    bare: true
+    wait: false
+
+  # The notebook (see notebook: below): named notes as Markdown files, and today's journal page. A note's name ends
+  # where Whisper writes the pause after it, as a comma, colon or stop ("add to the shopping list, eggs"), and a
+  # note is made the first time it is named. "Note that" and "add that to <note>" take the speech just before.
+  - say: 'note (?:that|this)(?: down)?'
+    do: notebook
+    action: add
+    text: last
+  - say: '(?:add|put|save|write|jot)(?: down)? (?:that|this) (?:in|into|to|under|on|onto) (?!(?:the |my )?(?:(?:clip|flip)[\W_]*board|vim|job|tracker|self|myself)\b)(?:the |my )?(?P<name>[^.,:;]+?)(?:[\W_]+notes?)?'
+    do: notebook
+    action: add
+    text: last
+  - say: '(?:add|put|save|write|jot|note)(?: down)?(?: a| another)?(?: quick| new)?(?: note| line| entry| item)? (?:in|into|to|under|on|onto) (?!(?:the |my )?(?:(?:clip|flip)[\W_]*board|vim|job|tracker|self|myself)\b)(?:the |my )?(?P<name>[^.,:;]+?)(?:[\W_]+notes?)?(?:[\W_]*[.,:;][\W_]*(?P<text>.+))?'
+    do: notebook
+    action: add
+    runs_on: true
+  - say: '(?:add|put|save|write|jot)(?: down)? (?P<text>(?!(?:a |another |new )?(?:job |tracker )?(?:task|to-?do|todo|reminder)\b).+?) (?:in|into|to|under|on|onto) (?!(?:the |my )?(?:(?:clip|flip)[\W_]*board|vim|job|tracker|self|myself)\b)(?:the |my )?(?P<name>[^.,:;]+?)(?:[\W_]+notes?)?'
+    do: notebook
+    action: add
+  # "note: <words>", "take a note that <words>", or "note" alone with the words after a pause: today's journal page.
+  # Not "note a call from ..." or "note that I spoke with ...", which the tracker takes by meaning.
+  - say: '(?:(?:take|make|write|jot|add)(?: down)?(?: a| another)?(?: quick| new)? )?note\b(?![\W_]*(?:a |an |the )?(?:phone call|call|email|text message|text|[\w-]+ message|message)\b[\W_]*(?:with|from|to)\b|[\W_]*that i (?:spoke|talked|called|emailed|texted|messaged|heard)\b)(?: to self)?(?: that| down| of this| of that)?[\W_]*(?P<text>.*)'
+    do: notebook
+    action: add
+    runs_on: true
+  # "take notes on <name>" ... "end the note": what is said in between goes into that note, and stays in the
+  # recording's note. "End the note" with no note being taken ends the recording, like "stop recording".
+  - say: '(?:(?:start|begin|keep|take) )?(?:taking |making )?notes (?:for|on|about|in|into|under|called|named|titled) (?:the |my |a |an )?(?P<name>.+?)(?:[\W_]+notes?)?'
+    do: notebook
+    action: take
+  - say: '(?:start|begin|open|create|make) (?:a |another )?(?:new )?note (?:called|named|titled|for|on|about) (?:the |my )?(?P<name>.+)'
+    do: notebook
+    action: take
+  - say: 'new note (?:called|named|titled|for|on|about) (?:the |my )?(?P<name>.+)'
+    do: notebook
+    action: take
+  - say: '(?:end|and|finish|close|stop) (?:the |this |my )?note(?: taking)?|(?:end|and|finish|close) (?:the |my )?notes'  # "and": Whisper's "end"
+    do: notebook
+    action: end
+  - say: '(?:open|show me|show|display|bring up|pull up) (?:the |my )?(?:journal|today''?s? (?:note|notes|page|journal)|daily (?:note|page)|notes? for today)'
+    do: notebook
+    action: open
+    journal: true
+  # "open my notes", "show me all my notes", "open the notebook", "open the notes app", "open the app with my notes":
+  # the notes page (see notebook: below), with all of them; "open the notes folder": the folder itself, in Explorer
+  - say: '(?:(?:open|show me|show|display|bring up|pull up|go to|switch to|take me to|launch|start)[\W_]+)?(?:up[\W_]+)?(?:(?:the[\W_]+|my[\W_]+)?(?:app|page|window|website|site)[\W_]+(?:with|for|of)[\W_]+)?(?:all[\W_]+(?:of[\W_]+)?)?(?:the[\W_]+|my[\W_]+)?(?:notes|note[\W_]*book|note[\W_]*taking[\W_]+app)(?:[\W_]+(?:app|page|window|website|site))?'
+    do: notebook
+    action: open
+  - say: '(?:open|show me|show|display|bring up|pull up) (?:the |my )?notes folder'
+    do: notebook
+    action: open
+    folder: true
+  # "show this note", "show me the transcript": this recording's note, on the notes page, growing as you speak
+  - say: '(?:open|show me|show|display|bring up|pull up) (?:this|the current) (?:note|recording(?:''s)?(?: note| transcript)?|transcript)|(?:open|show me|show|display|bring up|pull up) (?:the |my )?(?:transcript|live note)'
+    do: notebook
+    action: open
+    current: true
+  # "list my notes", "show me the list of notes": their names, in the scribe's window (the rules after it would open a
+  # note called "List of")
+  - say: '(?:list|which|what) (?:are |do i have )?(?:my |the )?notes(?: do i have| are there| exist)?|(?:show me|show|give me) (?:a |the )?list of (?:all )?(?:of )?(?:my |the )?notes'
+    do: notebook
+    action: list
+  - say: '(?:open|show me|show|display|bring up|pull up) (?:the |my )?notes? (?:called |named |on |for |about )?(?P<name>.+)'
+    do: notebook
+    action: open
+  - say: '(?:open|show me|show|display|bring up|pull up) (?:the |my )?(?P<name>.+?)[\W_]+notes?'
+    do: notebook
+    action: open
+
+  # Only on the author's computer: the commands below need the author's own resume review (Claude Code with its skill,
+  # and the tracker), set up in local.yaml (local.example.yaml shows how). On a computer without it, saying one
+  # makes no command; the words stay in the note.
+  # a resume's fit for a job, reviewed by Claude Code: "check suitability for the data analyst role at Halvorsen
+  # using the resume analyst draft", "does my resume fit the Frostline job", "review my resume for the Acme
+  # position". The words go to Claude Code as heard, and the resume is found by the name after "using the resume"
+  # (or file, CV). Whisper's usual mishearings of "suitability" are read too, and a request may run over several
+  # sentences. A
+  # guess (score 0.7, the bar a match by meaning runs at): "add a task to tailor my resume" means a tracker task, which
+  # intents.yaml knows (0.70) and this rule can't tell, so a meaning that would run on its own wins over it
+  - say: '(?P<text>(?:(?=.*(?:\bsuitab|\bsuit[\W_]*ability\b|\bgood[\W_]+ability\b))|(?=.*\b(?:fit|fits|fitting|match|matches|suit|suits|suited|compare|review|tailor)\b)(?=.*\b(?:r[eé]sum[eé]s?|cvs?)\b)).*)'
+    do: review
+    runs_on: true
+    score: 0.7
+
+  # Only on the author's computer: the commands below need the author's own AI-text detector, set up in local.yaml
+  # (local.example.yaml shows how). On a computer without it, saying one makes no command; the words stay in the note.
+  # the AI-text detector (see detector: in local.example.yaml)
+  - say: '(?:check|run|scan|test) (?:the )?(?:current )?file (?:for|with) (?:the )?ai(?: check| detector)?'
+    do: detector
+    action: file
+    bare: true
+  - say: '(?:check|run|scan|test) (?:the )?file\b[\W_]*(?P<text>.+?)[\W_]+(?:for|with) (?:the )?ai(?: check| detector)?'
+    do: detector
+    action: file
+  - say: '(?:is|was) (?:this|the) file (?:written |made |generated )?by (?:an )?ai'
+    do: detector
+    action: file
+    bare: true
+  - say: '(?:check|scan|test) (?:the |my )?clipboard (?:for|with) (?:the )?ai(?: check| detector)?'
+    do: detector
+    action: clipboard
+    bare: true
+  - say: '(?:check|scan|test) (?:this|the|my) (?:recording(?:''s)?(?: transcript)?|transcript) (?:for|with) (?:the )?ai(?: check| detector)?'
+    do: detector
+    action: transcript
+    bare: true
+  # a file and the AI check in one breath ("choose a file for an AI check", "check the newest download for AI
+  # generated text", "was the last file I saved written by AI"): the whole phrase says which file
+  # (s2t/files.py: source). "AI" must be the check's ("AI check", "for AI", "by AI", "AI-written"), not part of a
+  # name: a company whose name ends in "AI" must not make a resume fit request an AI check
+  - say: '(?P<text>(?=.*\b(?:file|document|download)s?\b)(?=.*(?:\bai[\W_]*(?:check|detect|written|generated|text|content|score)|\b(?:for|by|with)[\W_]+(?:an[\W_]+|the[\W_]+)?ai\b)).*)'
+    do: detector
+    action: file
+    score: 0.8  # a catch-all, like the vim/clipboard one
+  # the current file (s2t/files.py): for "check the file for AI" and other commands that take a file. After the AI
+  # check's rules, so "use the file project proposal and check it for AI" is a check, not a file called all that
+  - say: '(?:choose|select|list) (?:a |the |me a )?(?:recent )?files?'
+    do: files
+    action: choose
+  - say: 'pick (?:a |the )?file(?: with the mouse)?|(?:open|use|bring up|show me|show) (?:the |a )?file (?:dialog|dialogue|chooser|picker)'
+    do: files
+    action: dialog
+  - say: '(?:use|select|take|open) (?:the )?file\b[\W_]*(?P<text>.+)'
+    do: files
+    action: named
+  - say: '(?:forget|clear|drop) (?:the )?(?:current )?file'
+    do: files
+    action: forget
+  # Examples to adapt. http posts only to this computer (127.0.0.1). shell runs exactly the program and arguments
+
+  # given here, with the spoken text in place of {text} and, as JSON, on its input; confirm: true asks first.
+  # - say: log that
+  #   do: file
+  #   path: /mnt/d/notes/inbox.md
+  #   text: last
+  # - say: send that
+  #   do: http
+  #   url: http://127.0.0.1:9000/speech
+  #   text: last
+  # - say: open my documents
+  #   do: shell
+  #   run: [explorer.exe, 'D:\notes']
+  #   confirm: true
+
+# The live server. A scribe started with --start-server, as the Ctrl+Alt+F9 hotkey's is, runs server/live.sh with
+# these arguments when no server answers as a recording starts, records while it loads, and stops it when the
+# scribe quits; a server you started yourself is left alone. E.g. args: [max, --lang, auto]
+server:
+  args: []
+
+# The author's own tools are set up in local.yaml, which isn't published, so they work only on the author's computer:
+# vimBot (vim:) and its model's guesses at commands nothing matched (guess:), the tracker (tracker:), the
+# AI-text detector (detector:) and the resume review (review:). local.example.yaml shows those
+# sections. On a computer without them, saying one of their commands makes no command (s2t/commands.py): the words
+# stay in the note, as any words the scribe doesn't know do, and vimBot's model isn't asked about them.
+
+# Files a command can work on ("computer, choose a file", "use the file quarterly report", "pick a file"): the
+# newest in these folders (looked into two levels deep), of these kinds. The choice shows in the status line.
+files:
+  # folders: [~/Documents, ~/Downloads, notes, ~/vimbot-edits]   (the default; local.yaml names this computer's)
+  kinds: [.txt, .md, .markdown, .csv, .rtf, .docx, .pdf]
+  recent: 9
+
+# The notebook (s2t/sinks/notebook.py): the scribe as a note-taking application. Named notes are Markdown files in
+# `folder`, one per note (shopping-list.md, with "# Shopping list" as its first line), and today's journal page is
+# folder/journal/YYYY-MM-DD.md. Entries carry the time they were said, under a heading for the day. By voice:
+#   "Computer, note: buy milk."                        a line in today's journal page
+#   "Computer, note that."                             the speech just before it, likewise
+#   "Computer, add to the shopping list: eggs."        a line in that note, made the first time it is named
+#   "Computer, put eggs on the shopping list."         the same; "add that to the shopping list": the speech before
+#   "Computer, take notes on the Frostline meeting." ... "Computer, end the note."
+#                                                      what you say in between goes into that note, in paragraphs
+#                                                      (and stays in the recording's note); with no note being
+#                                                      taken, "end the note" ends the recording
+#   "Computer, open my notes."                         the notes page (s2t/notes_app.py, on 127.0.0.1:`port`): these
+#                                                      notes, the journal, each recording's note and the transcripts
+#                                                      of audio files, newest first, searchable, following them as they
+#                                                      are written; the Desktop shortcut "s2t notes" opens it too
+#                                                      (scripts/install_notes.sh)
+#   "Computer, open the shopping list note."           that note on the notes page ("open the journal": today's page;
+#                                                      "show this note": this recording's, as it grows); a notes page
+#                                                      open already turns to it and comes forward
+#   "Computer, open the notes folder."                 the folder itself, in Explorer
+#   "Computer, list my notes."
+# Windows programs reach the folder as \\wsl.localhost\<distro>\home\...; set `folder` to a Windows path
+# (/mnt/d/Notes) to keep the notes on that side instead, e.g. in an Obsidian vault. The notes
+# page's server starts when it is asked for and stops after 30 minutes unused; `browser`, like the tracker's, opens
+# it with another program instead of the default browser.
+notebook:
+  folder: ~/notes
+  port: 8003
+  # transcripts: ~/transcripts   # the transcripts it lists, if not the transcriber's notes/offline beside this repo
+  # browser: ['C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', '--app={url}']   # a window of its own
