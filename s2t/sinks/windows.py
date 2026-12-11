@@ -303,6 +303,26 @@ def as_keystrokes(text):
     return len(text) <= KEYS_MAX and all(32 <= ord(ch) < 127 or ch in "\n\t" for ch in text)
 
 
+class NoWindows:
+    """Stands in for Windows while the scribe's audio is a file (s2t/dispatch.py): the helper is never started, and
+    whatever is asked of it (typing, the clipboard, a window opened or listed, a beep) is refused with the reason.
+    close() has nothing to close."""
+
+    def __init__(self, why):
+        self.why, self.only_into = why, ""
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+
+        async def refused(*args, **kwargs):
+            raise RuntimeError(f"{self.why}, so Windows is left alone ({name} was asked for)")
+        return refused
+
+    async def close(self):
+        pass
+
+
 class Windows:
     def __init__(self, only_into=None):
         self.only_into = only_into if only_into is not None else os.environ.get("S2T_TYPE_ONLY_INTO", "")

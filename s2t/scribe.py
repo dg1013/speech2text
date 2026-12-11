@@ -15,9 +15,13 @@ answers, and stops it again when it quits (s2t/live_server.py). A small keyword 
 leaves the wake word to the transcript alone.
 
 usage: python -m s2t.scribe [--url ws://127.0.0.1:8001/asr] [--start-server [--preset fast]] [--notes DIR]
-       [--pause 3] [--idle] [--api-port 8765] [--actions actions.yaml] [--input FILE] [--no-spotter]
+       [--notebook DIR] [--pause 3] [--idle] [--api-port 8765] [--actions actions.yaml] [--no-spotter]
+       [--input FILE [--file-commands notebook]]
 With --input a file stands in for the microphone, and the scribe quits when it ends; its exit status is 1 when the
-file couldn't be read or the server never finished (what was final is saved all the same).
+file couldn't be read or the server never finished (what was final is saved all the same). A file is not you, so
+commands said in it are shown and not run, Windows is never touched, and the tracker, your files and the open
+windows aren't looked at; --file-commands notebook lets a file's commands write notes, and nothing else, into the
+folder --notebook names (s2t/dispatch.py). The file must be the kind of audio its name says (s2t/capture.py).
 """
 import argparse
 import asyncio
@@ -150,6 +154,8 @@ class Scribe:
     def __init__(self, args):
         self.args = args
         self.config, self.grammar = commands.load(args.actions, local=True)  # with local.yaml's folders
+        if getattr(args, "notebook", None):  # the notebook's folder for this run, in place of the settings' one
+            self.config["notebook"] = {**(self.config.get("notebook") or {}), "folder": args.notebook}
         self.view = View()
         self.dispatch = make_dispatcher(self.config, self.grammar, self)
         self.spotter = None if getattr(args, "no_spotter", False) or self.grammar.wake_word.lower() != SPOTTED_WORD \
@@ -377,6 +383,13 @@ class Scribe:
             os.dup2(devnull, fd)
         self.quit.set()
 
+    def _background(self):
+        """What runs alongside a recording: the commands' worker and the screen, and, for the microphone only, what
+        the commands' slots are checked against (the tracker's companies, the files' folders, the open windows) and
+        vimBot's idle model. A file's commands aren't carried out, so nothing is looked up for them."""
+        mine = [self.dispatch.run(), self._tick()]
+        return mine if self.args.input else mine + [self.dispatch.watch_vim(), self.dispatch.watch_companies()]
+
     async def _tick(self):
         while True:
             await asyncio.sleep(0.2)
@@ -397,7 +410,11 @@ class Scribe:
             else:
                 self.view.note(f"127.0.0.1:{self.args.api_port} is taken (another scribe?), so this one has no "
                                "control API and the hotkey won't reach it")
-        for coro in (self.dispatch.run(), self.dispatch.watch_vim(), self.dispatch.watch_companies(), self._tick()):
+        if self.args.input:
+            may = (f"only its notebook commands run, writing into {shown(self.dispatch.notebook.folder)}"
+                   if self.dispatch.file_may == "notebook" else "commands said in it are shown, not run")
+            self.view.note(f"the audio is a file, which gives no orders: {may}")
+        for coro in self._background():
             self.later(coro)
         if not self.args.input:
             self.later(self.dispatch.windows.warm())
@@ -460,12 +477,17 @@ def main():
                     help="start the live server (server/live.sh) if none answers, and stop it on quit")
     ap.add_argument("--preset", help="with --start-server: the live server's preset (server/live.sh: turbo, fast, max)")
     ap.add_argument("--notes", default=os.path.join(ROOT, "notes"), help="where sessions go")
+    ap.add_argument("--notebook", help="the notebook's folder for named notes and the journal (actions.yaml: ~/notes)")
     ap.add_argument("--pause", type=float, default=3.0, help="seconds of pause that start a new paragraph")
     ap.add_argument("--idle", action="store_true", help="wait for Ctrl+Alt+F9 or POST /start instead of recording")
     ap.add_argument("--api-port", type=int, default=8765, help="the control API's port on 127.0.0.1; 0 turns it off")
     ap.add_argument("--actions", default=os.path.join(ROOT, "actions.yaml"),
                     help="the spoken commands; local.yaml beside it is read on top (this computer's folders)")
-    ap.add_argument("--input", help="an audio file instead of the microphone, played at real-time pace")
+    ap.add_argument("--input", help="an audio file instead of the microphone, played at real-time pace; commands said "
+                                    "in it are shown, not run")
+    ap.add_argument("--file-commands", choices=("none", "notebook"), default="none",
+                    help="with --input: what commands said in the file may do. none: nothing (the default); "
+                         "notebook: write notes, and nothing else, into the folder --notebook names")
     ap.add_argument("--no-intents", action="store_true",
                     help="match commands by actions.yaml's phrases only, not by meaning (intents.yaml)")
     ap.add_argument("--no-spotter", action="store_true",
@@ -477,6 +499,9 @@ def main():
         sys.exit(f"scribe: there is no {args.actions} (the spoken commands; --actions points elsewhere)")
     if args.input and not os.path.isfile(args.input):
         sys.exit(f"scribe: there is no audio file {args.input}")
+    if args.file_commands != "none" and not (args.input and args.notebook):
+        sys.exit("scribe: --file-commands notebook is for --input FILE, and needs --notebook DIR: a file's commands "
+                 "write notes only into a folder named for that run")
     config.offline()
     if not args.input:  # a file for the microphone is a test or a replay: not use worth counting (s2t/usage.py)
         usage.start()

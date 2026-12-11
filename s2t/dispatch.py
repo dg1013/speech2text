@@ -27,6 +27,14 @@ note too; a command of the rules said instead runs, and drops the question. Betw
 take notes on <name>" and "computer, end the note" (or the end of the recording) what you say is collected for
 that note in the notebook folder (s2t/sinks/notebook.py); it stays in the note as well.
 
+Audio from a file (the scribe's --input) is not you, and gives no orders: what it says after "computer" is read
+and shown as a command, and not carried out (_from_a_file). The scribe may be told that a file's commands may write
+notes (--file-commands notebook, with --notebook naming the folder): then the notebook's writing commands run
+(FILE_NOTEBOOK), and nothing else. A file is never asked a question, so it can't say yes to one; nothing is learned
+from it; dictation stays off; vimBot's model isn't asked about its words; and Windows is not touched at all
+(NoWindows, s2t/sinks/windows.py). The queue and the switches refuse a file's work a second time (_put, _switch), so
+that a mix-in of your own commands can't run it by another way.
+
 A command is read with its slots checked (s2t/slots.py) against the scribe's World: the tracker's companies, kept
 from the last time they were fetched, the notebook's notes, and whether a phrase waits to be taught (and what
 your own commands add: _world_extra). When the rules' reading can't be what was meant and another fits, the scribe says it read the phrase so;
@@ -56,7 +64,7 @@ from s2t.sinks.notebook import EVERYTHING, Notebook, pretty, split_named, title 
 from s2t.sinks.review import Review, request as review_request, resume_name
 from s2t.sinks.vim import GUESS as MODEL_GUESS, NAME as MODEL_SERVER, VimBot, instruction as vim_instruction
 from s2t.sinks.vim_folder import VimFolder, beside, check as folder_check
-from s2t.sinks.windows import TITLE, WINDOW_STAND_INS, Windows, find_window
+from s2t.sinks.windows import TITLE, WINDOW_STAND_INS, NoWindows, Windows, find_window
 from s2t.slots import World, with_applications
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the repo: relative files: folders
@@ -76,6 +84,9 @@ WINDOWS_AGE = 15.0  # seconds: the open windows the window slot is checked again
 ITEMS = {"type": ("type", "dictation"), "vim_reply": ("vim", "reply"), "note_start": ("notebook", "take"),
          "note_save": ("notebook", "end")}  # the worker's own actions, as the usage log names them (s2t/usage.py)
 SELF_COUNTED = {("notebook", "take"), ("notebook", "end")}  # commands counted as the worker action they queue
+FILE_AUDIO = "the audio is a file"  # why a command isn't carried out, when it was said in a file (--input)
+FILE_NOTEBOOK = ("add", "take", "end")  # with --file-commands notebook: the notebook's actions that only write a note
+FILE_ITEMS = ("note_start", "note_save", "note_title")  # and the worker's own actions those queue
 
 
 def join(held, text):
@@ -129,10 +140,15 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         self.grammar = copy.copy(grammar)  # its own, so its world is this scribe's
         self.grammar.world = self._world
         self.note = scribe.view.note
-        self.windows = Windows()
+        args = getattr(scribe, "args", None)
+        self.from_file = bool(getattr(args, "input", None))  # the audio is a file, not you: it gives no orders
+        self.file_may = (getattr(args, "file_commands", None) or "none") if self.from_file else None  # or "notebook"
+        self.windows = NoWindows(FILE_AUDIO) if self.from_file else Windows()  # a file never reaches Windows
         self.vim = VimBot(config.get("vim") or {})
         guess = (config.get("guess") or {}) if "guess" in config else {"enabled": False}  # off unless local.yaml has it
         self.guess = Guess(guess, self.vim.model_url)  # vimBot's model, for phrases nothing took
+        if self.from_file:
+            self.guess.on = False  # nor is that model asked what a file's words mean
         self._guess_declined = False  # you said no to starting vimBot's model for that: not offered again this run
         self.folder = VimFolder(config.get("vim") or {}, self.note, self._edit_saved, self._edit_closed, self._beside_scribe)
         self.jobs = local_tools.tracker(config)(config.get("tracker") or {})  # your own commands' client, else Tracker
@@ -444,8 +460,9 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         intents = self.grammar.intents
         nearest = f' Nearest by meaning: "{intents.label(near[0][0])}" at {near[0][1]:.2f}.' if near else ""
         aside = f" ({aside})" if aside else ""
-        self.note(f'heard "{said}", which is no command I know{aside}, so it stays in the note.{nearest} Say "computer, '
-                  'that was: <the command>" to teach it, e.g. "computer, that was: copy that"')
+        teach = "" if self.from_file else (' Say "computer, that was: <the command>" to teach it, e.g. "computer, that '
+                                           'was: copy that"')
+        self.note(f'heard "{said}", which is no command I know{aside}, so it stays in the note.{nearest}{teach}')
 
     def holding(self, session):
         """The words of a command begun but not finished, for the screen."""
@@ -510,7 +527,14 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             if self._acted(seg, c, session):
                 continue  # this line's command, seen before: perhaps with its last words heard differently
             self._history(session).claimed.append((seg["start"], c.phrase.lower(), c.rule, c.span[0]))
-            self.scribe.publish({"type": "command", "do": c.do, "phrase": c.phrase, "score": c.score, "unsure": c.unsure})
+            barred = self._from_a_file(c)
+            self.scribe.publish({"type": "command", "do": c.do, "phrase": c.phrase, "score": c.score,
+                                 "unsure": c.unsure, **({"run": False} if barred else {})})
+            if barred:  # said in a file: shown as it was heard, and that is all
+                self.note(f'"computer, {brief(c.phrase)}" is shown, not run: {barred}')
+                usage.record("command", do=c.do, action=c.rule.get("action"), via=self._via(c, seg, session),
+                             outcome="refused")
+                continue
             if c.do not in ANSWERS:
                 self._supersede(c)
             if c.refused:  # a slot names what doesn't exist, and no other reading fits (s2t/slots.py)
@@ -527,6 +551,25 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
                 if self._asked("yes") or self._asked("choose"):
                     self.note(f'"computer, {brief(c.phrase)}" runs once the question above is answered')
                 self._put(("command", c, last, seg, session))
+
+    def _from_a_file(self, c):
+        """Why a command isn't carried out when the audio is a file (--input), or None when it is carried out: always,
+        for the microphone. A file is not you, so what it says is shown and no more, except "new paragraph", which is
+        only the note's own punctuation, and, when the scribe was told a file may write notes (--file-commands
+        notebook), the notebook's commands that do just that (FILE_NOTEBOOK), into the folder --notebook names. One of
+        those that would ask first isn't run either: a file can't answer."""
+        if not self.from_file or c.do == "paragraph":
+            return None
+        if self.file_may == "notebook" and c.do == "notebook" and c.rule.get("action", "add") in FILE_NOTEBOOK:
+            return f"it would ask first, and {FILE_AUDIO}, which can't answer" if c.unsure else None
+        return f"{FILE_AUDIO}, which gives no orders"
+
+    def _file_item(self, item):
+        """Whether a file's audio may queue this work: none, unless it may write notes; then the notebook's writing
+        commands and what they queue."""
+        if self.file_may != "notebook":
+            return False
+        return item[0] in FILE_ITEMS or (item[0] == "command" and self._from_a_file(item[1]) is None)
 
     def _begin(self, c, seg, session):
         """Do what a command does at once: a switch, or a note beginning or ending. False for any other command,
@@ -866,6 +909,8 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         return True, ""
 
     def _switch(self, c):
+        if self.from_file:  # the second lock (_act holds the first): a file flips no switch, answers nothing, teaches
+            return  # nothing
         if c.do == "learn":
             self._learn(c.args.get("text", ""), c.phrase)
         elif c.do == "stop":
@@ -891,6 +936,8 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
                 self._put(("note_title", session))
         elif self._taking:
             self._end_taking()
+        elif self.from_file:  # a file doesn't end its own recording
+            self.note('no note is being taken, so "end the note" does nothing here')
         else:
             self.note('no note is being taken ("computer, take notes on <name>" starts one), so this ends the '
                       'recording')
@@ -911,6 +958,9 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         """window: the one dictated lines go into ("type what I say into Notepad"), brought to the front before each;
         "" (or "the window"): the focused window, as before."""
         window = "" if WINDOW_STAND_INS.fullmatch(window.strip(" ,.;:!?")) else window.strip(" ,.;:!?")
+        if on and self.from_file:  # whoever asks (a line, the control API): a file's words are typed nowhere
+            self.note(f"dictation mode stays off: {FILE_AUDIO}")
+            return
         if on != self.dictation or (on and window != self._dictation_window):
             self.dictation, self._dictation_window = on, window if on else ""
             self.note(("dictation mode on: what you say is typed into " + (f'"{window}"' if window else "the focused window"))
@@ -941,7 +991,10 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         await self.windows.type(text)
 
     async def ask(self, question, timeout=60):
-        """True or False from you, or None if nobody answered in time (or another question is still open)."""
+        """True or False from you, or None if nobody answered in time (or another question is still open). A file
+        is never asked: it could say yes to what it asked for."""
+        if self.from_file:
+            return self._not_asked(question)
         if self._answer and not self._answer.done():
             return None
         self._answer = asyncio.get_running_loop().create_future()
@@ -956,7 +1009,10 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             self._answer = None
 
     async def choose(self, question, options, timeout=60):
-        """The index of the option you pick, or None if nobody answered in time (or another choice is open)."""
+        """The index of the option you pick, or None if nobody answered in time (or another choice is open); a
+        file is never asked."""
+        if self.from_file:
+            return self._not_asked(question)
         if self._choice and not self._choice.done():
             return None
         self._choice = asyncio.get_running_loop().create_future()
@@ -980,7 +1036,10 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
     async def ask_words(self, question, timeout=None):
         """Your words in answer: the next line said after "computer" that the rules make no command of (Grammar.said;
         a command by meaning is no bar, since a title may sound like one). None if nobody answered in time
-        (WORDS_WAIT), the recording stopped, a newer command came (_supersede), or another such question waits."""
+        (WORDS_WAIT), the recording stopped, a newer command came (_supersede), or another such question waits; a file
+        is never asked."""
+        if self.from_file:
+            return self._not_asked(question)
         if self._asked_words():
             return None
         self._words = asyncio.get_running_loop().create_future()
@@ -992,6 +1051,10 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             return None
         finally:
             self._words = None
+
+    def _not_asked(self, question):
+        self.note(f'not asked, since {FILE_AUDIO}, which can\'t answer: "{brief(question, 80)}"')
+        return None
 
     def _asked_words(self):
         return bool(self._words and not self._words.done())
@@ -1007,6 +1070,9 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             self._start_taking(name, session)
 
     def _put(self, item):
+        if self.from_file and not self._file_item(item):  # the second lock, whatever queued it (a mix-in of yours, say)
+            self.note(f'{item[0].replace("_", " ")}: not run, since {FILE_AUDIO}')
+            return
         self.pending += 1
         self._idle.clear()
         self.queue.put_nowait(item)

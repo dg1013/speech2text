@@ -3,6 +3,9 @@ in memory so a client can send, or resend, from any recent position.
 
 The microphone comes from WSLg's PulseAudio server (PULSE_SERVER, set by WSLg) through ffmpeg, so nothing else
 needs installing. A file can stand in for the microphone: it plays at real-time pace, as if someone were talking.
+A file is read as the kind of audio its name says (READERS), and as no other. Left to look at the content, ffmpeg
+takes a playlist that is named clip.wav for a playlist, and plays the files it lists instead: other audio on this
+computer, by any path. With the reader named, such a file is no audio at all, and nothing is played.
 
 usage: python -m s2t.capture [--seconds 5] [--input FILE]
     shows the input level while it listens, then peak, RMS and whether audio kept up; saves nothing.
@@ -33,9 +36,19 @@ class Evicted(Exception):
         super().__init__(f"{self.lost:.1f} s of audio after {pos / BYTES_PER_SECOND:.1f} s are no longer in memory")
 
 
+READERS = {".wav": "wav", ".mp3": "mp3", ".flac": "flac", ".ogg": "ogg", ".oga": "ogg", ".opus": "ogg",
+           ".aac": "aac", ".m4a": "mov", ".mp4": "mov", ".mov": "mov", ".webm": "matroska", ".mkv": "matroska"}
+# the ending of a file's name -> ffmpeg's reader for it
+
+
+def reader(source):
+    """ffmpeg's reader for an audio file, by the ending of its name; None for one the scribe doesn't play."""
+    return READERS.get(os.path.splitext(source)[1].lower())
+
+
 def ffmpeg_command(source=None, offset=0.0):
-    if source:
-        inp = ["-ss", f"{offset:.3f}", "-re", "-i", source]  # a file, at real-time pace, from offset seconds in
+    if source:  # a file, at real-time pace, from offset seconds in: read as what its name says, and only that file
+        inp = ["-f", reader(source), "-protocol_whitelist", "file", "-ss", f"{offset:.3f}", "-re", "-i", source]
     else:
         inp = ["-f", "pulse", "-i", os.environ.get("S2T_PULSE_SOURCE", "default")]
     return ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", *inp,
@@ -70,6 +83,10 @@ class Capture:
         audio.wav is closed and whoever waits for audio (started, wait()) is told it is over."""
         wav, ended = None, False  # ended: ffmpeg closed its output, so it is exiting by itself
         try:
+            if self.source and reader(self.source) is None:
+                self.error = (f"{os.path.basename(self.source)} isn't named as audio the scribe plays "
+                              f"({', '.join(sorted(READERS))})")
+                return
             if self.wav_path:
                 wav = wave.open(self.wav_path, "wb")
                 wav.setnchannels(1)

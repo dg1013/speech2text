@@ -108,6 +108,58 @@ class EndOfFileTest(unittest.TestCase):
         self.assertLess(cap.seconds, 25)
 
 
+class MislabelledFileTest(unittest.TestCase):
+    """A file is read as the kind of audio its name says. A playlist named as audio would otherwise make ffmpeg play
+    the files it lists: any other audio on the computer."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        os.makedirs(os.path.join(self.tmp.name, "elsewhere"))
+        self.other = silence(os.path.join(self.tmp.name, "elsewhere", "private.wav"), 1)  # audio the playlists name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def played(self, name, text):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        cap = Capture(source=path)
+        asyncio.run(asyncio.wait_for(cap.run(), 20))
+        return cap
+
+    def test_the_reader_is_named_for_ffmpeg_and_only_the_file_itself_is_opened(self):
+        command = capture.ffmpeg_command("talk.WAV", 2.5)
+        self.assertEqual(command[command.index("-f") + 1], "wav")
+        self.assertEqual(command[command.index("-protocol_whitelist") + 1], "file")
+        self.assertLess(command.index("-f"), command.index("-i"))
+        self.assertEqual([capture.reader(n) for n in ("a.m4a", "b.opus", "c.webm", "d.txt", "e")],
+                         ["mov", "ogg", "matroska", None, None])
+
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_a_playlist_named_as_audio_plays_nothing(self):
+        hls = "#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXTINF:1.0,\n{}\n#EXT-X-ENDLIST\n"
+        for name, text in (("list.wav", hls.format(self.other)), ("up.wav", hls.format("elsewhere/private.wav")),
+                           ("concat.wav", "ffconcat version 1.0\nfile elsewhere/private.wav\n"),
+                           ("list.mp3", hls.format(self.other))):
+            cap = self.played(name, text)
+            self.assertEqual(cap.head, 0, name)  # none of the other file's audio came through
+            self.assertTrue(cap.error and cap.done, name)
+
+    @unittest.skipUnless(HAVE_FFMPEG, "needs ffmpeg")
+    def test_real_audio_still_plays(self):
+        cap = Capture(source=self.other)
+        asyncio.run(asyncio.wait_for(cap.run(), 20))
+        self.assertEqual((cap.error, cap.head), ("", 32000))
+
+    def test_a_name_that_says_no_kind_of_audio_is_refused_before_ffmpeg_runs(self):
+        with mock.patch.object(asyncio, "create_subprocess_exec") as started:
+            cap = self.played("notes.txt", "ffconcat version 1.0\nfile elsewhere/private.wav\n")
+        started.assert_not_called()
+        self.assertIn("isn't named as audio", cap.error)
+        self.assertTrue(cap.done and cap.started.is_set())
+
+
 class ScribeInputFailsTest(unittest.TestCase):
     """python -m s2t.scribe --input FILE, as a script would run it: no live server, no wake-word spotter, no
     matcher by meaning, no control API, and the repo's actions.yaml without this computer's local.yaml."""
@@ -184,6 +236,9 @@ class ScribeOptionsTest(unittest.TestCase):
     def test_the_preset_is_the_first_thing_live_sh_is_told(self):
         command = self.scribe(preset="fast").server.command
         self.assertEqual(command[:2], [os.path.join(ROOT, "server", "live.sh"), "fast"])
+
+    def test_the_notebook_writes_into_the_folder_named_for_the_run(self):
+        self.assertEqual(self.scribe(notebook=self.tmp.name).dispatch.notebook.folder, self.tmp.name)
 
 
 if __name__ == "__main__":
