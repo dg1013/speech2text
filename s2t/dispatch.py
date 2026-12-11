@@ -33,6 +33,7 @@ your own commands add: _world_extra). When the rules' reading can't be what was 
 when several fit, it asks which ("computer, one", "computer, two", ...).
 """
 import asyncio
+import collections
 import copy
 import datetime
 import os
@@ -65,6 +66,7 @@ ANSWERS = {"yes", "no", "choose"}  # the switches that answer the scribe, and so
 NUMBERS = {w: i for i, w in enumerate("one two three four five six seven eight nine".split(), 1)}
 ORDINALS = {w: i for i, w in enumerate("first second third fourth fifth sixth seventh eighth ninth".split(), 1)}
 SAME_LINE = 1.0  # seconds: a line seen again (settled, then final, or resent after a reconnect) starts this close
+RECORDINGS_KEPT = 8  # recordings whose lines' histories are kept (History): the one recording, and older ones finishing
 OPEN_LINES = 3  # lines a command may take in all, the one it begins on included
 WORDS_WAIT = 60  # seconds a question answered in words (a note's title) waits for the answer
 FIRST_LINE = 8.0  # seconds: a recording's first line, which may have lost "computer" to the microphone starting late
@@ -102,6 +104,23 @@ def brief(text, most=60):
     return text if len(text) <= most else text[:most - 3].rstrip() + "..."
 
 
+class History:
+    """What was done with one recording's lines, each line known by when it starts in the recording. Times start at
+    zero with every recording, so each recording has its own: a line of the next recording that starts as late as one
+    of the last is another line. A reconnect to the live server keeps the recording, and so its history: a line it
+    resends is still the line seen before."""
+
+    def __init__(self):
+        self.claimed = []  # (line start, phrase, rule, place in the line) of commands already acted on
+        self.typed = []  # starts of lines typed in dictation mode
+        self.answers = []  # starts of lines spent as answers in words (a note's title, vimBot's question)
+        self.collected = {}  # line start -> [(the note or other collection it went into, its place there)]
+        self.bare = []  # starts of lines taken as commands without the wake word (a recording's first)
+        self.hinted = []  # starts of lines noted as a command said without the wake word, not run
+        self.spotted = []  # starts of lines the spotter heard "computer" open while the server's words lacked it
+        self.drops = []  # starts of lines whose passed-over commands are in the usage log
+
+
 class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s2t/jobs.py)
     ITEMS = ITEMS  # your own commands' mix-ins add the worker actions they queue (s2t/local_tools.py)
 
@@ -130,19 +149,14 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         self.pending = 0  # actions queued or running
         self._idle = asyncio.Event()
         self._idle.set()
-        self._claimed = []  # (line start, phrase, rule, place in the line) of commands already acted on
-        self._typed = []  # starts of lines typed in dictation mode
-        self._answers = []  # starts of lines spent as answers to vimBot
-        self._collected = {}  # line start -> [(the note or other collection it went into, its place there)]
+        self._histories = collections.OrderedDict()  # session -> its History, the latest used last
+        self._acting = None  # the session whose line _act is acting on, for _via without one
         self._answer = None  # the future of a pending yes/no question
         self._choice = None  # the future of a pending numbered choice
         self._words = None  # the future of a pending question answered in words: a note's title (ask_words)
         self._reply_to = None  # vimBot's dialogue awaiting your next sentence
         self._taking = None  # the notebook note being dictated: its name, lines and their times, when it began
         self._open = None  # a command begun but not finished yet: its session, words so far, the lines held back
-        self._bare = []  # starts of lines taken as commands without the wake word (a recording's first)
-        self._hinted = []  # starts of lines noted as a command said without the wake word, not run
-        self._spotted = []  # starts of lines the spotter heard "computer" open while the server's words lacked it
         self._last_unknown = ""  # the last wake-word phrase that was no command, for "computer, I meant ..." (_learn)
         self._traced = None  # the last consultation of vimBot's model (_guess): its trace, the words a correction of
         # it would save, and whether the trace is written yet (a correction said after that is a line of its own)
@@ -150,7 +164,6 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         self._confirming = False  # the question being asked is a "Did you mean ...?"
         self._undo = []  # (what the tracker commands changed, how to take it back), the latest last (s2t/jobs.py)
         self._outcome, self._error = "done", None  # how the worker's action in hand ended, for the usage log
-        self._drops = []  # starts of lines whose passed-over commands are in the usage log
         self._detector_users = 0  # AI checks under way, and their passages' scans not trashed yet: at 0 it stops
         self._detector_stopping = None  # the task stopping the detector, which a check begun meanwhile waits for
         self._companies = None  # the tracker's companies for the slot checks; None: not fetched, or it was down
@@ -168,9 +181,10 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         """A line the speaker paused after: seg["wait"] says how long, in multiples of settle (1 without it). A
         command runs once the pause is as long as it waits for (_due), or on Enter (seg["enter"]), which also
         ends a command said across lines where it stands."""
-        seg = self._woken(seg)
+        seg = self._woken(seg, session)
         self._reading = (seg, session)
-        if self._seen(self._answers, seg):  # spent as an answer in words (ask_words, vimBot's question): nothing more
+        lines = self._history(session)
+        if self._seen(lines.answers, seg):  # spent as an answer in words (ask_words, vimBot's question): nothing more
             return
         enter = seg.get("enter")
         level = float("inf") if enter else seg.get("wait", 1)
@@ -188,26 +202,26 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         rest = self.grammar.strip(seg["text"], cmds).strip()
         if self._asked_words() and not any("intent" not in c.rule for c in cmds) \
                 and (said := self.grammar.said(seg["text"])):
-            self._answers.append(seg["start"])  # the answer stays out of the note (final); a command by meaning is no bar
+            lines.answers.append(seg["start"])  # stays out of the note (final); a command by meaning is no bar
             self._words.set_result(said)
             return
         if self._reply_to and rest and not cmds:
-            self._answers.append(seg["start"])
+            lines.answers.append(seg["start"])
             dialogue, self._reply_to = self._reply_to, None
             self._put(("vim_reply", dialogue, rest))
             return
-        if self.dictation and rest and not self._seen(self._typed, seg) and not self._said(cmds, "dictation_on"):
-            self._typed.append(seg["start"])
+        if self.dictation and rest and not self._seen(lines.typed, seg) and not self._said(cmds, "dictation_on"):
+            lines.typed.append(seg["start"])
             self._put(("type", rest.lstrip(".,;:!?… ") + " ", self._dictation_window))  # the space keeps the next sentence apart
-        self._collect(seg, rest)
+        self._collect(seg, rest, session)
         self._act(seg, [c for c in cmds if self._due(c, level)], session)
 
     def final(self, seg, session):
         """What this final line puts in the note, as segments: none, some of it, or lines held back before it too.
         A segment marked "command" shows a command as it was heard, and stays out of the note."""
-        seg = self._woken(seg)
+        seg = self._woken(seg, session)
         self._reading = (seg, session)
-        if self._seen(self._answers, seg):
+        if self._seen(self._history(session).answers, seg):
             return []
         pending = self._pending(session)
         if pending is None:
@@ -222,7 +236,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             pending.update(cmd=cmd, said=said, upto=len(pending["segs"]))
         started = {**seg, "start": pending["segs"][0]["start"], "text": pending["said"]}
         if seg.get("enter") or len(pending["segs"]) >= OPEN_LINES or \
-                (cmd and (not self._waits(cmd) or self._acted(started, cmd))):
+                (cmd and (not self._waits(cmd) or self._acted(started, cmd, session))):
             self._open = None
             return self._resolve(pending, session, enter=seg.get("enter"))
         return []
@@ -237,10 +251,11 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             return cmds
         c = None if session.segments or seg["start"] > FIRST_LINE else self.grammar.bare(seg["text"])
         if c is None:
-            self._unwoken(seg)
+            self._unwoken(seg, session)
             return cmds
-        if not self._seen(self._bare, seg):
-            self._bare.append(seg["start"])
+        lines = self._history(session)
+        if not self._seen(lines.bare, seg):
+            lines.bare.append(seg["start"])
             self.note(f'taken as "computer, {c.phrase}" although "computer" wasn\'t heard: the recording\'s first '
                       'line (speak after the beep: the microphone takes a moment)')
         return [c]
@@ -254,20 +269,21 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             return None
         return c
 
-    def _unwoken(self, seg):
+    def _unwoken(self, seg, session):
         """A line that says nothing but a command, without "computer", stays speech; the log says so, once, in case
         the wake word was forgotten, or the server wrote other words for it. Every command needs the wake word,
         answers and "stop recording" too."""
         c = self._lone(seg)
-        if c is None or self._seen(self._hinted, seg):
+        hinted = self._history(session).hinted
+        if c is None or self._seen(hinted, seg):
             return
-        self._hinted.append(seg["start"])
+        hinted.append(seg["start"])
         what, said = "taken as the answer" if c.rule.get("alone") == "asked" else "run", brief(c.phrase.lower())
         self.note(f'heard "{said}" without "computer", so not {what}: a command needs the wake word ("computer, '
                   f'{said}")')
         usage.record("unwoken", do=c.do, action=c.rule.get("action"))
 
-    def _woken(self, seg):
+    def _woken(self, seg, session):
         """The line as the commands read it: with "computer" put back where the spotter heard it open the line
         (seg["wake"], s2t/spotter.py) while the server's words lack it, if that makes a command (Grammar.woken), or
         a command said alone give or take two words (_lone), as the server writes them for "computer"; marked
@@ -277,8 +293,9 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         found = self.grammar.woken(seg["text"])
         if found is None and (lone := self._lone(seg)):
             found = (f" {self.grammar.wake_word.capitalize()}, {lone.phrase}.", None)
-        if not self._seen(self._spotted, seg):
-            self._spotted.append(seg["start"])
+        spotted = self._history(session).spotted
+        if not self._seen(spotted, seg):
+            spotted.append(seg["start"])
             heard = brief(" ".join(seg["text"].split()))
             if found:
                 self.note(f'heard "computer" in the audio, which the live server lost: "{heard}" read as '
@@ -346,11 +363,11 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         paragraph = lambda c: " New paragraph." if c.do == "paragraph" else ""  # noqa: E731
         last = cmds[-1] if cmds else None
         head = seg["text"]
-        if last and self._waits(last) and not seg.get("enter") and not self._acted(seg, last):
+        if last and self._waits(last) and not seg.get("enter") and not self._acted(seg, last, session):
             cmds = cmds[:-1]
             head, tail = seg["text"][:last.span[0]], seg["text"][last.span[0]:]
             self._hold(seg, tail, session, last)
-        self._collect(seg, self.grammar.strip(head, cmds).strip())  # a line that never settled
+        self._collect(seg, self.grammar.strip(head, cmds).strip(), session)  # a line that never settled
         self._act(seg, cmds, session)
         text = self.grammar.strip(head, cmds, paragraph)
         at = None if cmds or self._pending(session) else self.grammar.opening(text)
@@ -365,7 +382,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         elif at is not None:
             self._hold(seg, text[at:], session)
             text = text[:at]
-        self._dropped(seg)
+        self._dropped(seg, session)
         out = [{**seg, "text": text}] if text.strip() else []
         out += [self._shown(seg, seg["text"][c.span[0]:c.span[1]], c.unsure) for c in cmds if c.do != "paragraph"]
         return out + ([self._shown(seg, said, whole.unsure)] if whole else [])
@@ -387,15 +404,16 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         if held["cmd"] is None:
             if not held.get("noted"):
                 self._not_a_command(held["text"], segs[0], session)
-            return self._speech(segs)
+            return self._speech(segs, session)
         made = segs[held["upto"] - 1]
         self._act({**made, "start": first, "text": held["said"]}, [held["cmd"]], session)
-        return [self._shown({**made, "start": first}, held["said"], held["cmd"].unsure)] + self._speech(segs[held["upto"]:])
+        return [self._shown({**made, "start": first}, held["said"], held["cmd"].unsure)] + \
+            self._speech(segs[held["upto"]:], session)
 
-    def _speech(self, segs):
+    def _speech(self, segs, session):
         """Held lines that turned out to be speech: into a note being taken, if one is, like any other line."""
         for seg in segs:
-            self._collect(seg, seg["text"].strip())
+            self._collect(seg, seg["text"].strip(), session)
         return segs
 
     def _shown(self, seg, said, unsure=False):
@@ -455,16 +473,17 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
 
     # --- acting ---
 
-    def _collect(self, seg, rest):
+    def _collect(self, seg, rest, session):
         """A line said while a note is taken (or anything else collects lines: _collectors) goes into it; the same
-        line again (settled early, then final) replaces its words there with the newer ones."""
+        line of the same recording again (settled early, then final) replaces its words there with the newer ones."""
         line = " ".join(rest.split()).lstrip(".,;:!?… ")  # Whisper sometimes starts a line with the last one's stop
         if not line:
             return
         line = line[:1].upper() + line[1:]
-        seen = next((start for start in self._collected if abs(start - seg["start"]) < SAME_LINE), None)
+        collected = self._history(session).collected
+        seen = next((start for start in collected if abs(start - seg["start"]) < SAME_LINE), None)
         if seen is not None:
-            for into, k in self._collected[seen]:
+            for into, k in collected[seen]:
                 if any(into is open_ for open_ in self._collectors()):  # still open
                     into["lines"][k] = line
             return
@@ -475,7 +494,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
                 into["lines"].append(line)
                 into.setdefault("times", []).append((seg["start"], seg.get("end", seg["start"])))
         if places:
-            self._collected[seg["start"]] = places
+            collected[seg["start"]] = places
 
     def _act(self, seg, cmds, session):
         """session: the note this line belongs to, which may already be finishing while the next one records.
@@ -485,16 +504,18 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             last = {**seg, "text": before}
         else:
             last = session.segments[-1] if session.segments else {**seg, "text": ""}
+        self._acting = session
         for c in cmds:
-            if self._acted(seg, c):
+            if self._acted(seg, c, session):
                 continue  # this line's command, seen before: perhaps with its last words heard differently
-            self._claimed.append((seg["start"], c.phrase.lower(), c.rule, c.span[0]))
+            self._history(session).claimed.append((seg["start"], c.phrase.lower(), c.rule, c.span[0]))
             self.scribe.publish({"type": "command", "do": c.do, "phrase": c.phrase, "score": c.score, "unsure": c.unsure})
             if c.do not in ANSWERS:
                 self._supersede(c)
             if c.refused:  # a slot names what doesn't exist, and no other reading fits (s2t/slots.py)
                 self.note(f'"computer, {brief(c.phrase)}": {c.refused}, so nothing was done')
-                usage.record("command", do=c.do, action=c.rule.get("action"), via=self._via(c, seg), outcome="refused")
+                usage.record("command", do=c.do, action=c.rule.get("action"), via=self._via(c, seg, session),
+                             outcome="refused")
                 continue
             if c.why and not c.choices:  # its slots made it this command rather than the rules' first reading
                 self.note(f'read as "computer, {self._label(c)}" ({c.why})')
@@ -513,7 +534,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             if c.do == "paragraph" and self._taking:  # a paragraph mark for the note being taken too
                 self._taking["lines"].append("New paragraph.")
                 self._taking["times"].append((seg["start"], seg.get("end", seg["start"])))
-            usage.record("command", do=c.do, action=c.rule.get("action"), via=self._via(c, seg))
+            usage.record("command", do=c.do, action=c.rule.get("action"), via=self._via(c, seg, session))
             self._switch(c)
         elif c.do == "notebook" and c.rule.get("action") in ("take", "end"):
             self._take_or_end(c, session)
@@ -542,15 +563,16 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             self.note(f'not waiting for the title any more: "computer, {brief(c.phrase)}" came after it')
             self._words.set_result(None)
 
-    def _acted(self, seg, c):
-        """Whether this command of this line has run already: the same words, or the same command at the same place
-        (a rule's, or one matched by meaning, whose rule is made anew each time): a line read once as it settles and
-        again, its words heard a little differently, as it turns final runs its command once."""
+    def _acted(self, seg, c, session):
+        """Whether this command of this line of this recording has run already: the same words, or the same command
+        at the same place (a rule's, or one matched by meaning, whose rule is made anew each time): a line read once as
+        it settles and again, its words heard a little differently, as it turns final runs its command once, and so
+        does a line a reconnect resends. The same words at the same time of another recording are another command."""
         does = (c.rule.get("do"), c.rule.get("action"))
         return any(abs(start - seg["start"]) < SAME_LINE
                    and (phrase == c.phrase.lower()
                         or ((rule is c.rule or (rule.get("do"), rule.get("action")) == does) and abs(at - c.span[0]) <= 3))
-                   for start, phrase, rule, at in self._claimed)
+                   for start, phrase, rule, at in self._history(session).claimed)
 
     async def _confirm(self, c, last, seg, session, commanded, by=None, trace=None):
         """A command matched by meaning but not nearly enough, or picked by vimBot's model (by="model"): it runs only
@@ -1048,12 +1070,13 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         if error is not None:
             self._error = type(error).__name__
 
-    def _via(self, c, seg):
+    def _via(self, c, seg, session=None):
         """How a command was matched: by a rule, by meaning, or as a recording's first line without the wake word;
-        "spotter" when the wake word was the spotter's (_woken)."""
+        "spotter" when the wake word was the spotter's (_woken). session: the line's recording; without it, the one
+        _act is acting on."""
         if seg.get("woken"):
             return "spotter"
-        if self._seen(self._bare, seg):
+        if self._seen(self._history(self._acting if session is None else session).bare, seg):
             return "first_line"
         return "meaning" if "intent" in c.rule else "rule"
 
@@ -1065,7 +1088,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             c = item[1]
             if self._outcome == "unconfirmed" or (c.do, c.rule.get("action")) in SELF_COUNTED:
                 return  # the question's own line says how it went; a note taken counts as its worker action
-            do, action, via = c.do, c.rule.get("action"), self._via(c, item[3])
+            do, action, via = c.do, c.rule.get("action"), self._via(c, item[3], item[4])
             score = round(c.score, 2) if "intent" in c.rule else None
         else:
             (do, action), via, score = self.ITEMS[item[0]], None, None
@@ -1079,16 +1102,17 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         if isinstance(made, dict) and made.get("id") is not None:
             usage.record("made", kind=kind, id=made["id"], **fields)
 
-    def _dropped(self, seg):
+    def _dropped(self, seg, session):
         """The usage log's lines for commands this final line says with the wake word but passes over without a word
         on screen (Grammar.missed): neither run, nor held for more words, nor noted as unknown."""
-        if usage.log_path is None or self._seen(self._drops, seg):
+        drops = self._history(session).drops
+        if usage.log_path is None or self._seen(drops, seg):
             return
         missed = [(why, c, words) for why, c, words in self.grammar.missed(seg["text"])
-                  if c is None or not self._acted(seg, c)]
+                  if c is None or not self._acted(seg, c, session)]
         if not missed:
             return
-        self._drops.append(seg["start"])
+        drops.append(seg["start"])
         intents = self.grammar.intents
         for why, c, words in missed:
             near = intents.nearest(words, 1) if c is None and intents and intents.ready else []
@@ -1755,6 +1779,18 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         await self.vim.close()
         if self.detector.started:  # a check cut short by quitting: the detector stops as after one
             await self.detector.stop()
+
+    def _history(self, session):
+        """The History of a recording's lines (session: its notes), made when its first line comes; only the latest
+        RECORDINGS_KEPT recordings' are kept, which covers one recording finishing while the next one records."""
+        lines = self._histories.get(session)
+        if lines is None:
+            lines = self._histories[session] = History()
+            while len(self._histories) > RECORDINGS_KEPT:
+                self._histories.popitem(last=False)
+        else:
+            self._histories.move_to_end(session)
+        return lines
 
     @staticmethod
     def _seen(starts, seg):
