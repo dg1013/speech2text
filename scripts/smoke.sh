@@ -18,7 +18,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-S2T_BIN="${S2T_BIN:-$HOME/miniconda3/envs/s2t/bin}"
+. "$(dirname "$0")/env.sh"  # S2T_BIN: the Python environment
 PORT="${SMOKE_PORT:-8790}"
 AUDIO="${SMOKE_AUDIO:-$ROOT/server/warmup.wav}"
 URL="http://127.0.0.1:$PORT"

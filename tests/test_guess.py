@@ -17,6 +17,10 @@ from s2t.commands import EXAMPLE, load
 from s2t.dispatch import Dispatcher
 from s2t.guess import NOT_GUESSED, Guess, describe, main, offered, prompt, read, schema, write
 from test_commands import FakeScribe, FakeSession, FakeWindows, seg
+from test_intents import HAVE_MODEL
+
+if not HAVE_MODEL:  # every test here reads with the matcher by meaning
+    raise unittest.SkipTest("sentence-transformers isn't installed")
 
 CONFIG, GRAMMAR = load(local=EXAMPLE)
 TMP = tempfile.mkdtemp()

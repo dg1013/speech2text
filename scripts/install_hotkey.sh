@@ -6,11 +6,11 @@
 #
 # Usage:  scripts/install_hotkey.sh [KEYS]       KEYS like CTRL+ALT+F9 (the default)
 #         scripts/install_hotkey.sh --remove
-# Env overrides: S2T_BIN (the conda bin directory), S2T_API_PORT (8765)
+# Env overrides: S2T_BIN (the Python environment's bin folder; scripts/env.sh finds one), S2T_API_PORT (8765)
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-S2T_BIN="${S2T_BIN:-$HOME/miniconda3/envs/s2t/bin}"
+. "$(dirname "$0")/env.sh"  # S2T_BIN: the Python environment
 args=(-Distro "${WSL_DISTRO_NAME:?not running under WSL}" -Repo "$ROOT" -Python "$S2T_BIN/python"
       -Port "${S2T_API_PORT:-8765}")
 if [ "${1:-}" = --remove ]; then args+=(-Remove); else args+=(-Keys "${1:-CTRL+ALT+F9}"); fi

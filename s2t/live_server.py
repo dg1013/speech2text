@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import signal
+import sys
 import time
 import urllib.parse
 import urllib.request
@@ -99,7 +100,8 @@ class LiveServer:
                 self._stopping = False
                 try:
                     self._proc = proc = await asyncio.create_subprocess_exec(
-                        *self.command, cwd=ROOT, env={**os.environ, "HOST": self.host, "PORT": str(self.port)},
+                        *self.command, cwd=ROOT, env={**os.environ, "HOST": self.host, "PORT": str(self.port),
+                                         "S2T_BIN": os.environ.get("S2T_BIN") or os.path.dirname(sys.executable)},
                         stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=log,
                         start_new_session=True)  # its own process group: Ctrl+C in the scribe's window doesn't reach it
                 except OSError as e:

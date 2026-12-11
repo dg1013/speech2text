@@ -1,0 +1,21 @@
+# Everything the scribe, the notes page and the live server need, for Python 3.12 on Linux or WSL2: the versions
+# this was tested with. PyTorch comes from its own index, as a GPU build or a CPU-only one (README, "Quickstart"):
+#
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu130   # an NVIDIA GPU
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu     # no GPU
+#
+# FFmpeg is a system package (sudo apt install ffmpeg); the models are downloaded once (README, "Quickstart").
+
+-r requirements-ci.txt
+
+# the live server: WhisperLiveKit with OpenAI's Whisper, on PyTorch
+torch==2.14.0
+torchaudio==2.11.0
+whisperlivekit==0.2.26
+
+# commands matched by meaning (s2t/intents.py: all-MiniLM-L6-v2, on the CPU)
+sentence-transformers==5.7.0
+transformers==5.20.2
+
+# the wake-word spotter (s2t/spotter.py); 1.13.8, not 2.x: its ONNX Runtime has no network code
+sherpa-onnx==1.13.8

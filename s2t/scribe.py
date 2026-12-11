@@ -14,8 +14,8 @@ answers, and stops it again when it quits (s2t/live_server.py). A small keyword 
 "computer" (s2t/spotter.py), since the server sometimes loses the first word after a long pause; --no-spotter
 leaves the wake word to the transcript alone.
 
-usage: python -m s2t.scribe [--url ws://127.0.0.1:8001/asr] [--start-server] [--notes DIR] [--pause 3] [--idle]
-       [--api-port 8765] [--actions actions.yaml] [--input FILE] [--no-spotter]
+usage: python -m s2t.scribe [--url ws://127.0.0.1:8001/asr] [--start-server [--preset fast]] [--notes DIR]
+       [--pause 3] [--idle] [--api-port 8765] [--actions actions.yaml] [--input FILE] [--no-spotter]
 With --input a file stands in for the microphone, and the scribe quits when it ends; its exit status is 1 when the
 file couldn't be read or the server never finished (what was final is saved all the same).
 """
@@ -154,7 +154,10 @@ class Scribe:
         self.dispatch = make_dispatcher(self.config, self.grammar, self)
         self.spotter = None if getattr(args, "no_spotter", False) or self.grammar.wake_word.lower() != SPOTTED_WORD \
             else Spotter()  # its model knows "computer" only
-        self.server = LiveServer(args.url, (self.config.get("server") or {}).get("args") or [])
+        server_args = list((self.config.get("server") or {}).get("args") or [])
+        if getattr(args, "preset", None):  # live.sh's first argument
+            server_args = [args.preset] + server_args
+        self.server = LiveServer(args.url, server_args)
         self.rec = None  # the recording in progress
         self.recent = collections.deque(maxlen=100)  # final segments, for GET /last
         self.subscribers = set()  # queues of the API's /stream clients
@@ -455,6 +458,7 @@ def main():
     ap.add_argument("--url", default="ws://127.0.0.1:8001/asr", help="the live server's WebSocket")
     ap.add_argument("--start-server", action="store_true",
                     help="start the live server (server/live.sh) if none answers, and stop it on quit")
+    ap.add_argument("--preset", help="with --start-server: the live server's preset (server/live.sh: turbo, fast, max)")
     ap.add_argument("--notes", default=os.path.join(ROOT, "notes"), help="where sessions go")
     ap.add_argument("--pause", type=float, default=3.0, help="seconds of pause that start a new paragraph")
     ap.add_argument("--idle", action="store_true", help="wait for Ctrl+Alt+F9 or POST /start instead of recording")

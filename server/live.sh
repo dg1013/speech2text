@@ -43,7 +43,8 @@
 #   ./live.sh turbo --diarization          # turbo with speaker labels
 #
 # Env overrides: HOST (default 127.0.0.1: this computer only), PORT (default 8001; the tracker has 8000),
-#                S2T_BIN (the conda bin directory), WHISPER_BACKEND, S2T_OFFLINE, S2T_CU12_DIR
+#                S2T_BIN (the Python environment's bin folder; scripts/env.sh finds one),
+#                WHISPER_BACKEND, S2T_OFFLINE, S2T_CU12_DIR
 #
 # Warmup only happened once with warmup.wav
 #
@@ -65,7 +66,7 @@ export ORT_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
 export TORCH_DISABLE_NATIVE_JIT=1
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-S2T_BIN="${S2T_BIN:-$HOME/miniconda3/envs/s2t/bin}"
+. "$HERE/../scripts/env.sh"
 need() {  # need MODULE WHO: stop unless the env has that Python package
   "$S2T_BIN/python" -I -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('$1') is None)" && return
   echo "[live.sh] $2 needs the Python package $1: $S2T_BIN/python -m pip install $1" >&2

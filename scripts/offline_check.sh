@@ -14,7 +14,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-S2T_BIN="${S2T_BIN:-$HOME/miniconda3/envs/s2t/bin}"
+. "$(dirname "$0")/env.sh"  # S2T_BIN: the Python environment
 PRESET=turbo
 case "${1:-}" in -*|"") ;; *) PRESET="$1"; shift ;; esac
 

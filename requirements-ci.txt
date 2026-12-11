@@ -1,0 +1,10 @@
+# What the unit tests and the rules-only command checks need: no PyTorch, no models (.github/workflows/checks.yml).
+# requirements.txt adds the live server and the two small models on top of these.
+numpy==2.5.2
+PyYAML==6.0.3
+websockets==17.1
+fastapi==0.141.1
+starlette==1.6.0
+uvicorn==0.52.4
+markdown-it-py==4.2.0
+httpx==0.28.1

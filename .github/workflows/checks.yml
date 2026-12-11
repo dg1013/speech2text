@@ -1,0 +1,63 @@
+# The checks that run without a GPU, a microphone or Windows. Each command fails the job on a regression: the unit
+# tests, the spoken-command regression set (by the rules alone, then with the matcher by meaning), and the matcher's
+# development set. The held-out set is printed for the record, not gated: tuning on it would stop it being held out.
+name: checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    name: unit tests and command rules (no models)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
+      - name: FFmpeg, for the audio-input tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: pip install -r requirements-ci.txt
+      - name: unit tests (those that need the matcher's model skip here)
+        run: python -m unittest discover tests
+      - name: spoken-command regression set, rules alone
+        run: python -m s2t.commands --no-intents eval
+
+  meaning:
+    name: commands by meaning (all-MiniLM-L6-v2 on the CPU)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-ci.txt
+            requirements.txt
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: the light requirements, and the matcher's on CPU-only PyTorch
+        run: >-
+          pip install -r requirements-ci.txt torch==2.14.0 sentence-transformers==5.7.0 transformers==5.20.2
+          --extra-index-url https://download.pytorch.org/whl/cpu
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/huggingface
+          key: all-MiniLM-L6-v2
+      - name: the matcher's model, downloaded once (the scribe itself never downloads)
+        run: >-
+          HF_HUB_OFFLINE=0 python -c "from sentence_transformers import SentenceTransformer;
+          SentenceTransformer('sentence-transformers/all-MiniLM-L6-v2', device='cpu')"
+      - name: spoken-command regression set, with the matcher by meaning
+        run: python -m s2t.commands eval
+      - name: the matcher's development set (its thresholds were tuned on it)
+        run: python -m s2t.intents eval
+      - name: unit tests, with the model
+        run: python -m unittest discover tests
+      - name: the matcher's held-out set (reported, not a gate)
+        continue-on-error: true
+        run: python -m s2t.intents eval --set heldout

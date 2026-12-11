@@ -1,5 +1,6 @@
 """Audio input that fails: ffmpeg missing, or a file it can't read. Capture ends at once with .error set, audio.wav
 closed, and whoever waits for audio told it is over; the scribe, given such a file, exits with a failing status."""
+import argparse
 import asyncio
 import os
 import shutil
@@ -14,6 +15,7 @@ from unittest import mock
 
 from s2t import capture
 from s2t.capture import NO_FFMPEG, Capture
+from s2t.scribe import Scribe
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HAVE_FFMPEG = shutil.which("ffmpeg") is not None
@@ -163,6 +165,25 @@ class ScribeInputFailsTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn("didn't finish", done.stderr)
         self.assertIn("saved", done.stdout)  # what was final is kept
+
+
+class ScribeOptionsTest(unittest.TestCase):
+    """Options that change, for one run, what the scribe starts and where it writes."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.actions = shutil.copy(os.path.join(ROOT, "actions.yaml"), self.tmp.name)  # without a local.yaml beside it
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def scribe(self, **options):
+        return Scribe(argparse.Namespace(**{"actions": self.actions, "url": "ws://127.0.0.1:9/asr", "pause": 3.0,
+                                            "notes": self.tmp.name, "no_spotter": True, "input": None, **options}))
+
+    def test_the_preset_is_the_first_thing_live_sh_is_told(self):
+        command = self.scribe(preset="fast").server.command
+        self.assertEqual(command[:2], [os.path.join(ROOT, "server", "live.sh"), "fast"])
 
 
 if __name__ == "__main__":

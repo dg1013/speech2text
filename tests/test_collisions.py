@@ -12,6 +12,7 @@ import unittest
 import yaml
 
 from s2t.commands import CERTAIN, EXAMPLE, ROOT, Grammar, load, sampled, words
+from test_intents import HAVE_MODEL
 
 CONFIG, _ = load(local=EXAMPLE)
 RULES = Grammar(CONFIG["wake_word"], CONFIG["commands"])  # the rules alone, without the matcher by meaning
@@ -103,6 +104,7 @@ class ExamplesTest(unittest.TestCase):
             self.fail(f"fixed now, so take these off KNOWN: {sorted(KNOWN - set(found))}")
 
 
+@unittest.skipUnless(HAVE_MODEL, "sentence-transformers isn't installed")
 class WithSlotsTest(unittest.TestCase):
     """The examples through the scribe's whole reading: the rules, the slots checked against the sample tracker
     (s2t/slots.py), and the readings by meaning (the model, on the CPU). What still misfires is KNOWN_WITH_SLOTS,

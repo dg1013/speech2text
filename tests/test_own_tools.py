@@ -15,6 +15,7 @@ from s2t.commands import EVAL, EXAMPLE, OWN_TOOLS, Command, describe, in_world, 
 from s2t.dispatch import Dispatcher
 from s2t.guess import offered
 from test_commands import FakeScribe, FakeSession, FakeWindows, note, seg
+from test_intents import HAVE_MODEL
 
 TMP = tempfile.mkdtemp()
 LINES = [  # a command of each of those tools, as the live server writes it
@@ -111,6 +112,7 @@ class OwnToolsTest(unittest.TestCase):
         self.assertIs(mine.here(choice), choice)  # on the author's computer: as read
 
 
+@unittest.skipUnless(HAVE_MODEL, "sentence-transformers isn't installed")
 class EvalLinesTest(unittest.TestCase):
     """The commands eval's lines (tests/commands_eval.yaml), read with the matcher by meaning on the author's
     computer and on one without the author's settings."""
@@ -140,6 +142,7 @@ class EvalLinesTest(unittest.TestCase):
         self.assertGreater(anyones, 40)
 
 
+@unittest.skipUnless(HAVE_MODEL, "sentence-transformers isn't installed")
 class ScribeTest(unittest.TestCase):
     """As the scribe takes such a line: on the author's computer with the detector's section taken out of the settings,
     and vimBot's guesses on."""
