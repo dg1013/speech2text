@@ -1,10 +1,10 @@
 """What you say, spelled as the rules (actions.yaml) and the examples (intents.yaml) spell it: canonicalize() turns
 the ways of naming one thing into one name before any rule, or the matcher by meaning, reads the phrase.
 
-    "edit the most recently copied item in vim"    ->  "edit the clipboard in vim"
+    "edit my newest copied line in vim"             ->  "edit the clipboard in vim"
     "put what I just copied into vim"               ->  "put the clipboard into vim"
     "Vimbit, open the flip board"                   ->  "vimbot, open the clipboard"
-    "does my CV fit the Frostline job"              ->  "does my resume fit the Frostline job"
+    "put a to-do in the tracker"                    ->  "put a todo in the tracker"
 
 The names take Whisper's spellings ("flipboard", "clip board", "Vimbit", "them bot") and the other ways of saying
 the clipboard's text; Whisper puts commas and stops where the speaker breathed, so punctuation may fall between the
@@ -18,8 +18,9 @@ BOARD = r"(?:clip|flip)[\W_]*board"
 ARTICLE = r"(?:(?:the|my)[\W_]+)?"
 RECENT = r"(?:most[\W_]+)?(?:recent(?:ly)?|last|latest|newest|previous(?:ly)?)"
 THING = r"(?:item|text|thing|entry|content|contents|stuff|bit|one|line|lines|snippet)"
-FROM_BOARD = r"(?:[\W_]+(?:from|of|on|in)[\W_]+(?:the[\W_]+)?" + BOARD + r")?"  # "the last copied item from the clipboard"
-NAMES = [  # (name, pattern, its one spelling); where two could start at the same word, the earlier wins
+FROM_BOARD = r"(?:[\W_]+(?:from|of|on|in)[\W_]+(?:the[\W_]+)?" + BOARD + r")?"  # "my newest copied line from the clipboard"
+NAMES = [  # (name, pattern, its one spelling); where two could start at the same word, the earlier wins. Your own commands'
+    # package may add its own (add())
     ("recent_copy", rf"\b{ARTICLE}{RECENT}[\W_]+(?:{BOARD}[\W_]+)?(?:copied|copy)(?:[\W_]+{THING})?{FROM_BOARD}\b", "the clipboard"),
     ("what_i_copied", rf"\b(?:what(?:ever)?|the[\W_]+(?:thing|text|stuff))[\W_]+(?:i|i've|i[\W_]+have|i[\W_]+had)[\W_]+"
                       rf"(?:just[\W_]+|last[\W_]+|recently[\W_]+|most[\W_]+recently[\W_]+)?copied{FROM_BOARD}\b", "the clipboard"),
@@ -30,13 +31,19 @@ NAMES = [  # (name, pattern, its one spelling); where two could start at the sam
     ("vimbot", r"\bvim[\W_]*(?:bot|bit|ba|b)\b", "vimbot"),
     ("thembot", r"\bthem[\W_]*bot\b", "vimbot"),
     ("todo", r"\bto[\W_]*do\b", "todo"),  # "to-do", which loses its hyphen in intents.py's normalize()
-    # the resume: "CV" and Whisper's accented spellings (written here as escapes) read as "resume", the word the resume
-    # review's phrases use
-    ("cv", r"\b(?:c\.v\.(?!\w)|c\.v\b|cv\b|curriculum[\W_]+vitae\b)", "resume"),
-    ("resume", r"\b(?:r\u00e9sum\u00e9|resum\u00e9|r\u00e9sume)\b", "resume"),  # the rules take "resume" either way
 ]
-PATTERN = re.compile("|".join(f"(?P<{name}>{pattern})" for name, pattern, _ in NAMES), re.I)
-SPELLING = {name: spelling for name, _, spelling in NAMES}
+
+
+def add(names):
+    """More names after NAMES, as your own commands' package adds its own (s2t/local_tools.py): a phrase read from then
+    on has them too. A name that is there already stays as it is."""
+    global PATTERN, SPELLING
+    NAMES.extend(entry for entry in names if entry[0] not in {name for name, *_ in NAMES})
+    PATTERN = re.compile("|".join(f"(?P<{name}>{pattern})" for name, pattern, _ in NAMES), re.I)
+    SPELLING = {name: spelling for name, _, spelling in NAMES}
+
+
+add([])
 
 
 def canonicalize(text):

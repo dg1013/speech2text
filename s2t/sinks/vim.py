@@ -1,4 +1,4 @@
-"""vimBot (../vimBot) for "computer, vim: ...": its MCP server turns an editing instruction into one vim command,
+"""vimBot for "computer, vim: ...": its MCP server turns an editing instruction into one vim command,
 checked against the text being edited.
 
 The text and cursor come from the vim you started as `vim --servername VIM` (vim-gtk3 has the client-server
@@ -35,14 +35,14 @@ TRAILING_VIM = re.compile(r"[\W_]*\b(?:using|with|in|via)[\W_]+vim(?:[\W_]*b(?:o
 
 
 def instruction(text):
-    """An instruction for vimBot without a trailing "using vim": what to do, not what with ("convert the most
-    recently copied item to lowercase using vim" asks for "lowercase")."""
+    """An instruction for vimBot without a trailing "using vim": what to do, not what with ("change the clipboard to
+    lowercase using vim" asks for "lowercase")."""
     return TRAILING_VIM.sub("", text).strip()
 
 
 class VimBot:
     def __init__(self, conf):
-        self.conf = conf  # actions.yaml's vim: section
+        self.conf = conf  # the settings' vim: section (local.yaml)
         self.target = None  # the vim server to work on: a clipboard edit's while one is open, else conf's servername
         self.model_url = conf.get("model", "http://127.0.0.1:8011")
         self.last_used = None  # time.monotonic() of the last vim command
@@ -76,10 +76,11 @@ class VimBot:
         os.makedirs(LOGS, exist_ok=True)
         log = open(MODEL_LOG, "ab")
         self.starting = True
+        env = {**os.environ, "VIMBOT_DIR": self.conf["dir"]} if self.conf.get("dir") else None  # where vimBot is
         try:
             self._model = await asyncio.create_subprocess_exec(
                 os.path.join(ROOT, "scripts", "vimbot_server.sh"), stdin=asyncio.subprocess.DEVNULL, stdout=log,
-                stderr=log, start_new_session=True)  # its own process group, so stop_model() ends vLLM's workers too
+                stderr=log, env=env, start_new_session=True)  # own process group, so stop_model() ends every worker
             note(f"starting {NAME} (log: ~/.cache/s2t/vimbot-model.log); {launch.heads_up(NAME, guess=GUESS)}")
             try:
                 await launch.watch(NAME, self.model_up, note, proc=self._model, log=MODEL_LOG, timeout=timeout,

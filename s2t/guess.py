@@ -1,4 +1,4 @@
-"""A second opinion on a phrase no command matched (Dispatcher._guess): vimBot's model (vim: model: in actions.yaml,
+"""A second opinion on a phrase no command matched (Dispatcher._guess): vimBot's model (vim: model: in local.yaml,
 vLLM on 127.0.0.1:8011) is asked which of the scribe's commands the words after "computer" mean, or none. The phrase
 reached it because neither a rule (actions.yaml) nor the examples by meaning (intents.yaml, s2t/intents.py) took it.
 
@@ -11,12 +11,12 @@ never on its word alone, and the words are saved as an example only if you then 
 the examples take them without the model. After a no, "computer, I meant <the command>" (or "that was: ...") saves them
 as the command you name instead.
 
-The prompt has to fit the 2,048 tokens vimBot serves the model with (its registry's max_seq_len): the labels of 60-odd
-commands take about 800, the nearest commands' examples a few hundred. S2T_GUESS=off keeps the model out (the tests
+The prompt has to fit the 2,048 tokens vimBot serves the model with (its registry's max_seq_len): a command's label
+takes a dozen or so, the nearest commands' examples a few hundred in all. S2T_GUESS=off keeps the model out (the tests
 set it: they never ask a real one).
 
 Every time the model is asked, or would have been, one line of JSON goes to ~/.cache/s2t/guesses.jsonl (guess: trace:
-in actions.yaml): when and in which recording, the words heard, the commands nearest by meaning with their scores, the
+in local.yaml): when and in which recording, the words heard, the commands nearest by meaning with their scores, the
 prompt and the model's raw answer, its pick, your answer to "Run ...?", whether it ran and how that ended, your answer
 to "Save ...?", and any "computer, I meant ..." (or "that was: ...") said about the same words: what it named, and
 whether that saved them. Said while the question is still open, it is written with the rest; said after, as a line of
@@ -52,8 +52,8 @@ SYSTEM = ("You read commands spoken to a speech-to-text scribe. The user said th
 def offered(intents, phrase, nearest=NEAREST, examples=EXAMPLES):
     """The commands the model chooses among, in the prompt's order: (name, label, about, examples), the nearest by
     meaning first, each with the example nearest the phrase and a few more ({text} shown as "..."), then every other
-    command with its label alone. Only those set up on this computer: never one of a tool of the author's own that
-    isn't (Intents.unset, s2t/commands.py)."""
+    command with its label alone. Only those set up on this computer: never one of a tool that isn't (Intents.unset,
+    s2t/commands.py)."""
     near = [name for name, _ in intents.nearest(phrase, k=nearest) if name not in NOT_GUESSED]
     closest = {name: example for name, example, _ in intents.examples_near(phrase, k=nearest)}
     out = []

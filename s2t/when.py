@@ -7,7 +7,7 @@ A weekday is the next one, today included ("by Friday" on a Friday is today); "n
 "last Friday" the last before it. With past=True, for when a call happened, a bare weekday is the last one, today
 included. A date without a year is the next one to come (or, with past=True, the last one gone). An hour without am
 or pm is in working hours: 8 to 11 in the morning, 12 to 7 in the afternoon. A number is a time only with "at",
-"around", "about", minutes, am or pm, "o'clock" or "in the morning", not "in 2 days" or "round 2".
+"around", "about", minutes, am or pm, "o'clock" or "in the morning", not "in 2 days" or "lap 2".
 """
 import calendar
 import datetime

@@ -3,12 +3,13 @@
 # broken where a speaker pauses, commas lost, fillers, a word misheard, no wake word on a recording's first line),
 # each with the command it must make; and lines that must stay speech. The names are made up. The slots are checked
 # against the sample tracker of s2t/slots.py (SAMPLE): Frostline has one open application, Acme two and an archived
-# one, Oldfield only an archived one; the open windows are Notepad, Chrome showing the tracker, and Word. A command is `do` with, as the rule has them, `action`,
-# `text` (the words passed on, compared without case or end punctuation) and `source` (last, note, result). `lines`
-# is a command said across pauses, joined as the scribe joins held lines; `first_line: true` is a recording's first
-# line, taken without "computer"; `by_meaning: true` needs the matcher by meaning (skipped by rule alone); `ask: true`
-# lets the match be one that asks first; `refused: <words>` means the line is refused by its slots for a reason
-# holding those words (s2t/slots.py), and a line without it must not be; `world` changes the sample for one line.
+# one, Oldfield only an archived one; the open windows are Notepad, Chrome showing the tracker, and Word. A command is
+# `do` with, as the rule has them, `action`, `text` (the words passed on, compared without case or end punctuation)
+# and `source` (last, note, result). `lines` is a command said across pauses, joined as the scribe joins held lines;
+# `first_line: true` is a recording's first line, taken without "computer"; `by_meaning: true` needs the matcher by
+# meaning (skipped by rule alone); `ask: true` lets the match be one that asks first; `refused: <words>` means the
+# line is refused by its slots for a reason holding those words (s2t/slots.py), and a line without it must not be;
+# `world` changes the sample for one line.
 commands:
   # vim and the clipboard
   - {line: " Computer, with vim, turn the latest... clipboard copy. To title case", do: vim, action: clipboard, text: to title case}
@@ -54,12 +55,12 @@ commands:
   - {line: " Computer, open Frostline in the tracker.", do: tracker, action: open, text: Frostline}
   - {line: " Computer, log call from Frostline's office: the plan is set.", do: tracker, action: message, text: "Frostline's office: the plan is set"}
   - {line: " Computer, log email to Acme. I attached the forms. Best.", do: tracker, action: message, text: "Acme. I attached the forms. Best"}
-  - {line: " Computer, log the copied email from Acme: they need two references.", do: tracker, action: message, text: "Acme: they need two references"}
+  - {line: " Computer, log the copied email from Acme: they need two signatures.", do: tracker, action: message, text: "Acme: they need two signatures"}
   - {line: " Computer, log a call with Sam at Acme yesterday about the schedule: it moved to Friday.", do: tracker, action: message, text: "Sam at Acme yesterday about the schedule: it moved to Friday"}
   - {line: " Computer, note that the Acme call went long.", do: notebook, action: add}  # a note, not a message
   # the slot checks: refused before the command runs, each with its reason (`refused`)
-  - {line: " Computer, log an email from Acme tomorrow: the offer is coming.", do: tracker, action: message, refused: tomorrow is still to come}
-  - {line: " Computer, log a call with Acme: the start date is next Monday.", do: tracker, action: message, text: "Acme: the start date is next Monday"}  # a day in the notes is what was said
+  - {line: " Computer, log an email from Acme tomorrow: the parcel is coming.", do: tracker, action: message, refused: tomorrow is still to come}
+  - {line: " Computer, log a call with Acme: the delivery date is next Monday.", do: tracker, action: message, text: "Acme: the delivery date is next Monday"}  # a day in the notes is what was said
   - {line: " Computer, take notes on Thursday.", do: notebook, action: take, refused: is a day, not a title}
   - {line: " Computer, take notes in my journal.", do: notebook, action: take, refused: means the journal}
   # typing into a named window, and what "that" and "it" stand for
@@ -72,10 +73,8 @@ commands:
   - {line: " Computer, copy this.", do: clipboard, source: last, refused: nothing has been said yet, world: {said: false}}
   - {line: " Computer, type it into Notepad.", do: type, source: result, refused: no result yet, world: {result: false}}
   - {line: " Computer, note this.", do: notebook, action: add, source: last, refused: nothing has been said yet, world: {said: false}}
-  # asking the tracker, and opening more precisely
-  - {line: " Computer, open my notes on the reading group.", do: notebook, action: open}  # a note, not a tab
-  - {line: " Computer, compare my resume with the Acme posting.", do: review}  # the resume review, not the postings page
-  - {line: " Computer, does my CV match the Acme role?", do: review, text: does my CV match the Acme role}  # "CV" read as the resume (s2t/canon.py), passed on as said
+  # opening a note, and phrases near another command's
+  - {line: " Computer, open my notes on the reading group.", do: notebook, action: open}
   - {line: " Computer, add bread to the shopping list.", do: notebook, action: add, text: bread}
   - {line: " Computer, could you show me my applications?", do: tracker, action: open, text: could you show me my applications, by_meaning: true}
   # an answer to "which one?"
@@ -95,7 +94,7 @@ commands:
   - {line: " Computer, finish this note.", do: notebook, action: end}  # with no note being taken it ends the recording
   # files and the AI-text detector
   - {line: " Computer, let me choose a file for an AI check", do: detector, action: file, text: let me choose a file for an AI check}
-  - {line: " Computer, run an AI check on sales resume 6. In the download folder.", do: detector, action: file, text: run an AI check on sales resume 6. In the download folder}  # s2t/files.py: the folder holds the search, and isn't part of the name
+  - {line: " Computer, run an AI check on sales letter 6. In the download folder.", do: detector, action: file, text: run an AI check on sales letter 6. In the download folder}  # s2t/files.py: the folder holds the search, and isn't part of the name
   - {line: " computer how much of the newest download was written by AI", do: detector, action: file, text: how much of the newest download was written by AI}
   - {line: " computer, check the latest download, for AI generated text.", do: detector, action: file, text: "check the latest download, for AI generated text"}
   - {line: " computer, I'd like to pick a document and check it for AI content.", do: detector, action: file, text: I'd like to pick a document and check it for AI content}
@@ -112,13 +111,6 @@ commands:
   - {line: " Computer, bring up the file chooser.", do: files, action: dialog}
   - {line: " Computer, drop the file.", do: files, action: forget}
   - {line: " Computer, show me my latest files.", do: files, action: choose, by_meaning: true}
-  # a resume's fit for a job, by the resume review: a company whose name ends in "AI" and a folder named in the
-  # request mustn't make it an AI-text check, and Whisper's split "suit ability" is still "suitability"
-  - {line: " computer, check the suit ability for the analyst role at Brightline AI. Using the resume, Gordan Example resume, analyst draft. Which is in the documents folder.", do: review, text: "check the suit ability for the analyst role at Brightline AI. Using the resume, Gordan Example resume, analyst draft. Which is in the documents folder"}
-  - {line: " computer, using the file, Jordan Example resume, analyst draft from the documents folder. Check suitability for the analyst role at Brightline AI.", do: review, text: "using the file, Jordan Example resume, analyst draft from the documents folder. Check suitability for the analyst role at Brightline AI"}
-  - {line: " Computer, check suitability for Brightline AI Data Analyst using the resume Jordan Example Analyst Draft in the documents folder.", do: review}
-  - {line: " Computer, does my resume suit the Acme opening?", do: review}
-  - {line: " Computer, review my resume for the Frostline platform engineer position.", do: review}
 
 speech:
   # a command without "computer" is speech, as every command needs the wake word, and the scribe notes in its log

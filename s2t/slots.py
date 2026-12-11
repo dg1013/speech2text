@@ -10,21 +10,20 @@ is acted on:
 
 A slot's words are the rule's group of that name (company, company2, ... for a slot called company), else the words
 the command passes on (its text), else the whole phrase; its type's finder (TYPES) looks in them, with the finders the
-commands use when they run (s2t/sinks/tracker.py, s2t/when.py, s2t/sinks/notebook.py, s2t/files.py, the review's
-resume_name), so a reading that passes can't fail later for the same reason. Files are looked for among those the
-last scan of their folders saw (a scan takes a second), so a file can be found that way but not ruled out. Each slot
-comes out as one of:
+commands use when they run (s2t/sinks/tracker.py, s2t/when.py, s2t/sinks/notebook.py, s2t/files.py), so a reading
+that passes can't fail later for the same reason. Files are looked for among those the last scan of their folders saw
+(a scan takes a second), so a file can be found that way but not ruled out. Each slot comes out as one of:
 
     found       named, and it exists: a company in the tracker, a note, a day
     missing     not named (or named by "it")
-    impossible  named, but there is no such thing: "Brightfield" is no company in the tracker; or there is, but not as
+    impossible  named, but there is no such thing: "Nowhere Ltd" is no company in the tracker; or there is, but not as
                 the slot wants it: a day that has passed for a task's due date
     new         a note named that doesn't exist yet: naming it creates it
     unchecked   it can't be checked now: the tracker isn't running, or a file named isn't among those seen at the
                 last look in the folders (it may be newer; the command looks again, and says if there is none)
 
 The types, what each is checked against, and the keys a slot may add to sharpen the check (WORDING says each type
-in a line, for refusals and the commands page; expected() adds a slot's keys to it):
+in a line, for refusals; expected() adds a slot's keys to it):
 
     company     a company in the tracker, as its finder matches names ("frost line" finds Frostline). open: true
                 wants one with an open application: a company with only archived ones is impossible ("Oldfield's
@@ -42,7 +41,6 @@ in a line, for refusals and the commands page; expected() adds a slot's keys to 
     open_note   a note to open: one there is, today's journal page, or all of them; a name none has is impossible
     file        a file as the file commands pick one (picked, the newest, the current one, or one by its name among
                 the files the last scan saw). kinds: [docx, pdf, ...]: a file found of another kind is impossible.
-    resume      the resume named after "using the resume", among the files the last scan saw. kinds: as for file.
     window      the window to type into ("type hello into Notepad", "type what I say into Word"): one of the open
                 windows as last listed (every 15 s while the scribe runs), by the program's name or words of its
                 title (every word said must be in it); none named, or "the window": the focused one (missing); named
@@ -58,7 +56,7 @@ to the tables marked so below.
 A reading has a defect when a slot is impossible, a required one missing, or a new note's name reads as something
 else: a day ("on Monday") or another command's word ("the tasks"). Then the other readings of the phrase are tried
 (Grammar.alternatives: every other rule that matches it, and the commands it is near by meaning): one without a
-defect is taken instead; with several, the scribe asks which; with none, the first reading stands as before, and its
+defect is taken instead; with several, the scribe asks which; with none, the first reading stands, and its
 command says what it lacks, or asks for a missing company; one naming what doesn't exist is refused. A slot read
 right that can't be acted on (the keys above: a day gone, an application archived; a title that is a day) settles the
 reading: it is what was meant, no other is tried, and the command is refused with the reason ("last Friday has
@@ -74,9 +72,8 @@ from s2t.sinks import notebook as nb
 from s2t.sinks.windows import WINDOW_STAND_INS, find_window
 
 FOUND, MISSING, IMPOSSIBLE, NEW, UNCHECKED = "found", "missing", "impossible", "new", "unchecked"
-# words that stand for a company without naming it: "log a call with them", "link it to this one"
-STAND_INS = re.compile(r"(?:(?:the|my|our|this|that|a|an)\s+)*(?:it|this|that|them|this one|that one|one|there|here|"
-                       r"application|app|job|company|role|position|card)?(?:'s)?", re.I)
+STAND_IN_NAMES = ["application", "app", "company", "card"]  # "link it to this application": no company named; your own
+# commands' package may add its own (s2t/local_tools.py)
 # a new note named with one of these words is more likely another command's: "put the plan in the tasks"; your own
 # commands' package may add its own (s2t/local_tools.py)
 OTHER_COMMANDS = {"task", "tasks", "todo", "todos", "to do", "tracker", "clipboard", "file", "files"}
@@ -131,7 +128,7 @@ class Reading:
     defects: list = field(default_factory=list)  # why it can't be what was meant, in a few words each
     doubts: list = field(default_factory=list)  # why it may not be: another reading that fits is asked about with it
     lacking: list = field(default_factory=list)  # the required slots not named: the defects that ask, not rule out
-    settled: bool = False  # a slot was read right but can't be acted on (a day gone, an application archived, a
+    settled: bool = False  # a slot was read right but can't be acted on (a day gone, an application archived)
 
 
 def with_applications(companies, open_apps, archived_apps):
@@ -158,9 +155,9 @@ def _co(i, name, statuses, archived=0):
 # and test_tracker.py's. Acme's two applications differ; Oldfield has only an archived application. Your own commands'
 # package may add to it (its extra).
 SAMPLE = World(
-    companies=[_co(1, "Frostline", ["saved"]), _co(2, "Acme", ["applied", "screening"], archived=1),
-               _co(3, "Acme Robotics", ["applied"]), _co(4, "Beaconly", ["screening"]), _co(5, "Paylark", ["applied"]),
-               _co(6, "Tessel AI", ["screening"]), _co(7, "Corvane AI", ["applied"]), _co(8, "Ledgerline", ["offer"]),
+    companies=[_co(1, "Frostline", ["saved"]), _co(2, "Acme", ["sent", "waiting"], archived=1),
+               _co(3, "Acme Robotics", ["sent"]), _co(4, "Relecloud", ["waiting"]), _co(5, "Proseware", ["sent"]),
+               _co(6, "Contoso AI", ["waiting"]), _co(7, "Fabrikam AI", ["sent"]), _co(8, "Litware", ["approved"]),
                _co(9, "Oldfield", [], archived=1)],
     notes=["Shopping list", "Frostline meeting", "Project ideas", "Reading group", "Book club"],  # the examples' notes
     windows=[{"handle": 1, "process": "notepad", "title": "Untitled - Notepad", "rank": 0},
@@ -171,11 +168,17 @@ SAMPLE = World(
 
 # --- the slot types: (status, value) or (status, value, why) for the words, as each command finds them ---
 
+def stands_in(words):
+    """Whether the words stand for a company without naming it: "log a call with them", "link it to this one"."""
+    return bool(re.fullmatch(r"(?:(?:the|my|our|this|that|a|an)\s+)*(?:it|this|that|them|this one|that one|one|there|here|"
+                             + "|".join(STAND_IN_NAMES) + r")?(?:'s)?", words, re.I))
+
+
 def _company(words, world, own_group, spec):
     if world.companies is None:
         return UNCHECKED, None
     said = words.strip(" ,.;:")
-    if not said or STAND_INS.fullmatch(said):
+    if not said or stands_in(said):
         return MISSING, None
     company = jt.find_company(said, world.companies)[0]
     if not company:
@@ -310,17 +313,6 @@ def _file(words, world, own_group, spec):
     return _of_kind(found.name, spec) if found else (UNCHECKED, None)
 
 
-def _resume(words, world, own_group, spec):
-    """The resume a fit review names (dispatch.py _review): with none named the review takes its own; one named is
-    looked for among the files the last scan saw, and one not seen stays unchecked (Claude Code looks for it)."""
-    from s2t.sinks.review import resume_name  # here: the review's module brings the window launcher with it
-    named = resume_name(words)
-    if not named:
-        return MISSING, None
-    found = next(iter(world.files.named(named)), None) if world.files is not None else None
-    return _of_kind(found.name, spec) if found else (UNCHECKED, None)
-
-
 def tracker_words():
     """The tracker's name, and the words around what to open in it: "open", "show me", "the page"."""
     return re.compile(jt.TRACKER + r"|\b(?:open|show|display|bring|pull|go|switch|take|launch(?:es)?|start|load|view|let|"
@@ -381,7 +373,6 @@ TYPES = {  # your own commands' package may add its own (s2t/local_tools.py)
     "note": _note,
     "open_note": _open_note,
     "file": _file,
-    "resume": _resume,
     "target": _target,
     "window": _window,
     "said": _said,
@@ -403,7 +394,6 @@ WORDING = {  # your own commands' package adds its types' wording
     "note": "a note's name, or the journal",
     "open_note": "a note there is, today's journal page, or all of them",
     "file": "a file: picked, the newest, the current one, or one by its name",
-    "resume": 'the resume named after "using the resume"',
     "target": "what to open in the tracker: a company, or one of its pages",
     "window": "an open window, by its program's name (Notepad, Word, the browser) or its title's words; none named: "
               "the focused window",
@@ -417,7 +407,7 @@ CONSTRAINTS = {  # a slot's key: (the types it goes on, what it adds to their wo
     "past": (("when",), "that has passed, not to come"),
     "open": (("company",), "with an open application"),
     "archived": (("company",), "with an archived application"),
-    "kinds": (("file", "resume"), None),  # said with the kinds themselves
+    "kinds": (("file",), None),  # said with the kinds themselves
     "source": (("said",), None),  # words (the default), last or result: said with it
 }
 SOURCES = ("words", "last", "result")
@@ -446,9 +436,8 @@ def key(rule):
 def _find(kind, words, world, own, spec):
     """(status, value, why) from the type's finder. A finder gives a why when the words were read as the slot's
     kind of thing but it can't be acted on (a day that has passed, a company whose application is archived, a
-    title that is a day, a tag the tracker lacks): the reading is then what was meant (Reading.settled). Without
-    one, the words may not be the slot's thing at all ("search going overall" is no company), and the phrase's
-    other readings are tried."""
+    title that is a day): the reading is then what was meant (Reading.settled). Without one, the words may not be the
+    slot's thing at all ("weather later on" is no company), and the phrase's other readings are tried."""
     got = TYPES[kind](words, world, own, spec)
     return got if len(got) == 3 else (*got, "")
 
@@ -490,9 +479,9 @@ class Slots:
     @staticmethod
     def words(c, name, slot):
         """(the words the slot is looked for in, whether they are the slot's own): the rule's group `from:` names
-        ("open <target> in the tracker": from: text), else the rule's group of the slot's name (company, company2, ...), else
-        with `words: phrase` the whole phrase (a status said in the rule's own words: "Frostline rejected me"), else
-        the words the command passes on, as its handler gets them."""
+        ("open <target> in the tracker": from: text), else the rule's group of the slot's name (company, company2,
+        ...), else with `words: phrase` the whole phrase (for a value the rule's own words say), else the words the
+        command passes on, as its handler gets them."""
         if slot.get("from"):  # a rule's own cut; by meaning, the argument is a guess at it
             return c.args.get(slot["from"], ""), "intent" not in c.rule
         groups = [g for g in (name, *(f"{name}{i}" for i in range(2, 5))) if c.args.get(g)]
@@ -504,7 +493,7 @@ class Slots:
 
     def read(self, c, world):
         """The Reading of the command: each slot filled and checked, and its defects. A rule may give a slot's
-        value itself ("<company> rejected me": status: rejected)."""
+        value itself, in a key of the slot's name."""
         reading = Reading(c)
         spec = self.of(c)
         for name, slot in spec.items():
@@ -556,7 +545,7 @@ class Slots:
                 named.append(f.value["name"])
             elif f.type in ("note", "open_note", "title"):
                 named.append((f.words or str(f.value)) + (" (a new note)" if f.status == NEW else ""))
-            elif f.type in ("file", "resume"):
+            elif f.type == "file":
                 named.append(str(f.value))
             elif f.type == "when":
                 named.append(spoken_when.said(f.value))
@@ -578,7 +567,7 @@ def notes_known(world, most=6):
 
 def odd_name(name):
     """(why a new note's name looks like words of another kind, whether that rules it out), or None. A day ("on
-    Monday") or a clause ("journal that buy milk") is never a note's name; another command's word ("the archive")
+    Monday") or a clause ("journal that buy milk") is never a note's name; another command's word ("the tracker")
     may be one."""
     said = " ".join(re.findall(r"[\w'-]+", name.lower()))
     found = spoken_when.parse(said)

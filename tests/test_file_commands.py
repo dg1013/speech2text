@@ -164,7 +164,7 @@ class FileCommandsTest(unittest.TestCase):
         report = os.path.join(self.top.name, "essay.md.ai-check.pdf")
         with open(report, "wb") as f:
             f.write(b"%PDF")
-        self.run_steps([lambda: self.say(5, " Computer, do an AI check on the latest download.", wait=3)])
+        self.run_steps([lambda: self.say(5, " Computer, scan the newest download for AI text.", wait=3)])
         self.assertEqual([os.path.basename(p) for p in self.detector.files], ["essay.md"])
 
     def test_check_names_the_file_in_the_command(self):
@@ -188,16 +188,16 @@ class FileCommandsTest(unittest.TestCase):
 
     def test_pick_a_file_to_check_in_one_breath(self):
         self.windows.picked = os.path.join(self.top.name, "notes.txt")
-        self.run_steps([lambda: self.say(5, " Computer, I want to pick a file to do an AI check on.", wait=3)])
+        self.run_steps([lambda: self.say(5, " Computer, browse for a file and run the AI check on it.", wait=3)])
         self.assertEqual([os.path.basename(p) for p in self.detector.files], ["notes.txt"])
 
     def test_the_most_recently_downloaded_file_in_one_breath(self):
-        self.run_steps([lambda: self.say(5, " Computer, check the most recently downloaded, file for AI written text.",
+        self.run_steps([lambda: self.say(5, " Computer, scan my latest, downloaded document for AI generated text.",
                                          wait=3)])
         self.assertEqual([os.path.basename(p) for p in self.detector.files], ["essay.md"])  # the newest
 
     def test_choose_a_file_to_check_then_the_number(self):
-        self.run_steps([lambda: self.say(5, " Computer, choose a file to check it for AI written text.", wait=3),
+        self.run_steps([lambda: self.say(5, " Computer, list my documents so one can be scanned for AI text.", wait=3),
                         lambda: self.say(12, " Computer, three.")])
         self.assertEqual([os.path.basename(p) for p in self.detector.files], ["Quarterly-Report.docx"])
 

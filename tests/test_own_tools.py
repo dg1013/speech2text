@@ -1,9 +1,9 @@
-"""The author's own tools (OWN_TOOLS in s2t/commands.py) are set up where the settings have their sections, as
-local.yaml does on the author's computer and local.example.yaml does for the tests. Anywhere else their rules and
-intents are there all the same, so a line is read as on the author's computer, but a line read as one of their
-commands is no command: its words stay in the note as any words the scribe doesn't know, nothing asks about them,
-vimBot's model isn't asked what they mean, and their commands are never named or offered. The classes after the
-first load the matcher by meaning."""
+"""The programs this repo doesn't include (OWN_TOOLS in s2t/commands.py) are set up where the settings have their
+sections, as local.yaml does there and local.example.yaml does for the tests. Anywhere else their rules and intents
+are there all the same, so a line is read as on the author's computer, but a line read as one of their commands is no
+command: its words stay in the note as any words the scribe doesn't know, nothing asks about them, vimBot's model
+isn't asked what they mean, and their commands are never named or offered. The classes after the first load the
+matcher by meaning."""
 import os
 import tempfile
 import unittest
@@ -25,7 +25,6 @@ LINES = [  # a command of each of those tools, as the live server writes it
     " Computer, check the file for AI.",
     " Computer, vim: wrap the paragraph at sixty columns.",
     " Computer, edit the clipboard.",
-    " Computer, check suitability for the analyst role at Halvorsen using the resume analyst draft.",
 ]
 
 
@@ -101,7 +100,7 @@ class OwnToolsTest(unittest.TestCase):
         note_it = Command({"do": "notebook", "action": "add"}, {}, "jot down Frostline called", (0, 30))
         task = Command({"do": "tracker", "action": "task"}, {}, "jot down Frostline called", (0, 30))
         choice = replace(task, unsure=True, choices=[task, note_it], labels=["a task", "a note"],
-                         why='not "where an application stands": no company called "jot"', instead="tracker/standing")
+                         why='not "open the tracker": nothing named in "jot"', instead="tracker/open")
         one = grammar.here(choice)
         self.assertEqual((one.do, one.unsure, one.choices, one.labels), ("notebook", True, None, ["a note"]))  # asked
         self.assertEqual((one.why, one.instead), ("", ""))  # without naming the reading it isn't

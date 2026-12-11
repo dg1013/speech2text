@@ -52,12 +52,12 @@ class FilesTest(unittest.TestCase):
         self.assertIn("notes.txt (Documents, 2 hours ago)", found.describe())
 
     def test_how_a_phrase_says_which_file(self):
-        for text, source in (("pick a file to do an AI check on", ("dialog", None)),
-                             ("check the most recently downloaded, file for AI written text", ("newest", "download")),
+        for text, source in (("browse for a file and run the AI check on it", ("dialog", None)),
+                             ("scan my latest, downloaded document for AI generated text", ("newest", "download")),
                              ("run the AI check on the latest download", ("newest", "download")),
                              ("the newest file in my documents", ("newest", "document")),
                              ("the most recent file", ("newest", None)),
-                             ("I want to choose a file to check that file for AI written text", ("list", None)),
+                             ("select a document to run the AI test on that document for me", ("list", None)),
                              ("check the file quarterly report for AI", ("named", "quarterly report")),
                              ("use the file called essay and check it", ("named", "essay")),
                              ("notes", ("named", "notes")), ("check the file for AI", ("current", None)),
@@ -75,21 +75,21 @@ class FilesTest(unittest.TestCase):
 
     def test_a_folder_named_with_the_name_holds_the_search_to_it(self):
         for folder in (self.docs, self.down):
-            with open(os.path.join(folder, "Sales_Resume-6.pdf"), "w") as f:
+            with open(os.path.join(folder, "Sales_Letter-6.pdf"), "w") as f:
                 f.write("x")
-        kind, spoken = self.files.source("run an AI check on sales resume 6. In the download folder.")
+        kind, spoken = self.files.source("run an AI check on sales letter 6. In the download folder.")
         found = self.files.named(spoken)  # the folder holds the search, and isn't taken for part of the name
-        self.assertEqual((kind, [(f.name, f.label) for f in found]), ("named", [("Sales_Resume-6.pdf", "Downloads")]))
-        self.assertEqual([f.label for f in self.files.named("sales resume 6 in my documents")], ["Documents"])
-        self.assertEqual(self.files.looked_in("resume 7 from the downloads folder"), ("resume 7", [self.down]))
+        self.assertEqual((kind, [(f.name, f.label) for f in found]), ("named", [("Sales_Letter-6.pdf", "Downloads")]))
+        self.assertEqual([f.label for f in self.files.named("sales letter 6 in my documents")], ["Documents"])
+        self.assertEqual(self.files.looked_in("letter 7 from the downloads folder"), ("letter 7", [self.down]))
 
     def test_a_word_heard_a_letter_off_still_finds_the_file(self):
-        for name in ("Jordan Example Resume - Analyst Draft.docx", "Sales_Resume-6.pdf"):
+        for name in ("Jordan Example Speech - Garden Draft.docx", "Sales_Letter-6.pdf"):
             with open(os.path.join(self.docs, name), "w") as f:
                 f.write("x")
-        found = self.files.named("Gordan Example resume, analyst draft, in the documents folder")  # a letter off
-        self.assertEqual([f.name for f in found], ["Jordan Example Resume - Analyst Draft.docx"])
-        self.assertEqual(self.files.named("sales resume 7"), [])  # a number has to be exact
+        found = self.files.named("Gordan Example speech, garden draft, in the documents folder")  # a letter off
+        self.assertEqual([f.name for f in found], ["Jordan Example Speech - Garden Draft.docx"])
+        self.assertEqual(self.files.named("sales letter 7"), [])  # a number has to be exact
         self.assertEqual([f.name for f in self.files.named("quarterly reprot")], ["Quarterly-Report_v2.docx"])
         self.assertEqual(self.files.named("quarterly summary"), [])  # a word like none of the name's isn't taken
 

@@ -13,9 +13,9 @@ from test_commands import FakeScribe, FakeSession, FakeWindows, seg
 CONFIG, GRAMMAR = load(local=EXAMPLE)
 JOBS = "Tracker"  # the end of its pages' titles
 COMPANIES = [{"id": 1, "name": "Frostline"}, {"id": 2, "name": "Acme"}, {"id": 3, "name": "Acme Robotics"}]
-APPS = {1: [{"id": 9, "title": "AI Engineer", "status": "screening", "company": {"id": 1, "name": "Frostline"}}],
-        2: [{"id": 4, "title": "Data Scientist", "status": "applied", "company": {"id": 2, "name": "Acme"}},
-            {"id": 5, "title": "ML Engineer", "status": "screening", "company": {"id": 2, "name": "Acme"}}],
+APPS = {1: [{"id": 9, "title": "Research Grant", "status": "waiting", "company": {"id": 1, "name": "Frostline"}}],
+        2: [{"id": 4, "title": "Travel Grant", "status": "sent", "company": {"id": 2, "name": "Acme"}},
+            {"id": 5, "title": "Study Grant", "status": "waiting", "company": {"id": 2, "name": "Acme"}}],
         3: []}
 
 
@@ -62,30 +62,30 @@ class CompanyTest(unittest.TestCase):
         self.assertIsNone(find_company("they said Frostline", COMPANIES, at_start=True)[0])
 
     def test_spaces_hyphens_suffixes_and_ampersands_do_not_matter_but_whole_words_do(self):
-        companies = COMPANIES + [{"id": 4, "name": "Tessel AI, Inc."}, {"id": 5, "name": "Halvorsen & Hale"}]
+        companies = COMPANIES + [{"id": 4, "name": "Contoso AI, Inc."}, {"id": 5, "name": "Halvorsen & Hale"}]
         for text, name in [("email the Frost line office", "Frostline"), ("Frost-Line called", "Frostline"),
-                           ("ask Tessel AI about it", "Tessel AI, Inc."), ("Halvorsen and Hale", "Halvorsen & Hale"),
-                           ("Frostlines are cool", None), ("Acmes", None), ("call Tessel AI1", None)]:
+                           ("ask Contoso AI about it", "Contoso AI, Inc."), ("Halvorsen and Hale", "Halvorsen & Hale"),
+                           ("Frostlines are cool", None), ("Acmes", None), ("call Contoso AI1", None)]:
             company = find_company(text, companies)[0]
             self.assertEqual(company and company["name"], name, text)
         self.assertEqual(find_company("my Frostline's office: hi", companies, at_start=True)[1:], (3, 12))
 
     def test_numbers_as_words_or_digits(self):
-        companies = [{"id": 1, "name": "Larkspur One"}, {"id": 2, "name": "3Pillar Global"}]
+        companies = [{"id": 1, "name": "Larkspur One"}, {"id": 2, "name": "4Example Labs"}]
         for text in ("email the Larkspur1 office", "Larkspur 1", "larkspur one"):
             self.assertEqual(find_company(text, companies)[0]["id"], 1, text)
-        self.assertEqual(find_company("Three Pillar Global called", companies)[0]["id"], 2)
+        self.assertEqual(find_company("Four Example Labs called", companies)[0]["id"], 2)
 
 
 class PagesTest(unittest.TestCase):
     OPEN = [{"handle": 1, "tab": None, "process": "firefox", "title": "Dashboard · Tracker — Mozilla Firefox"},
             {"handle": 2, "tab": 0, "process": "chrome", "title": "Board · Tracker"},
-            {"handle": 3, "tab": 1, "process": "chrome", "title": "AI Engineer at Frostline · Tracker - Memory usage - 80 MB"}]
+            {"handle": 3, "tab": 1, "process": "chrome", "title": "Research Grant at Frostline · Tracker - Memory usage - 80 MB"}]
 
     def test_any_page_of_the_tracker_or_the_first_title_wanted_that_one_shows(self):
         self.assertEqual(pick(self.OPEN, JOBS)["handle"], 1)
         self.assertEqual(pick(self.OPEN, JOBS, ["Board · Tracker"])["handle"], 2)
-        self.assertEqual(pick(self.OPEN, JOBS, ["Frostline · Tracker", "AI Engineer at Frostline · Tracker"])["handle"], 3)
+        self.assertEqual(pick(self.OPEN, JOBS, ["Frostline · Tracker", "Research Grant at Frostline · Tracker"])["handle"], 3)
         self.assertIsNone(pick(self.OPEN, JOBS, ["Settings · Tracker"]))
         self.assertIsNone(pick(self.OPEN, JOBS, []))
         self.assertEqual(page_name(self.OPEN[0]["title"], JOBS), "Dashboard")
@@ -107,13 +107,13 @@ class PagesTest(unittest.TestCase):
         self.assertEqual(section("show me my applications", anywhere=True), ("Applications", "/applications"))
         self.assertEqual(section("show me the companies I track", anywhere=True)[0], "Companies")
         for words in ("open the tracker", "take me to the tracker's website", "open the tracker application",
-                      "launch the tracking app"):
+                      "start up the tracking app"):
             self.assertIsNone(section(words, anywhere=True), words)
 
     def test_an_application_by_its_title_the_longest_named_winning(self):
-        apps = APPS[2] + [{"id": 6, "title": "Engineer", "status": "applied", "company": {"id": 2, "name": "Acme"}}]
-        self.assertEqual([a["id"] for a in titled("the ML engineer application", apps)], [5])
-        self.assertEqual([a["id"] for a in titled("their engineer job", apps)], [6])
+        apps = APPS[2] + [{"id": 6, "title": "Grant", "status": "sent", "company": {"id": 2, "name": "Acme"}}]
+        self.assertEqual([a["id"] for a in titled("the study grant application", apps)], [5])
+        self.assertEqual([a["id"] for a in titled("their grant form", apps)], [6])
         self.assertEqual(titled("their application", apps), [])
 
 
@@ -216,8 +216,8 @@ class JobDispatchTest(JobFlow):
             self.assertEqual([m[0] for m in self.jobs.messages], [picked], answer)
 
 
-TITLES = {"/": "Dashboard", "/board": "Board", "/applications/9": "AI Engineer at Frostline",
-          "/applications/5": "ML Engineer at Acme", "/companies/2": "Acme"}  # address -> the title of its page
+TITLES = {"/": "Dashboard", "/board": "Board", "/applications/9": "Research Grant at Frostline",
+          "/applications/5": "Study Grant at Acme", "/companies/2": "Acme"}  # address -> the title of its page
 
 
 def page(handle, title, tab=None, process="firefox", rank=0, active=True):
@@ -303,7 +303,7 @@ class JobOpenTest(JobFlow):
 
     def test_the_application_its_title_names_opens_without_asking(self):
         browser = self.browser()
-        self.run_with_worker([lambda: self.say(5, " Computer, open the Acme ML engineer application in the tracker.")])
+        self.run_with_worker([lambda: self.say(5, " Computer, open the Acme study grant application in the tracker.")])
         self.assertEqual(browser.browsed, ["http://127.0.0.1:8802/applications/5"])
         self.assertFalse(any("Which one?" in n for n in self.scribe.notes))
 
@@ -329,8 +329,8 @@ class JobOpenTest(JobFlow):
         browser = self.browser(page(1, "Weather - Google Chrome", process="chrome", rank=1),
                                page(2, "Dashboard · Tracker — Mozilla Firefox", rank=3),
                                page(2, "Dashboard · Tracker", tab=0, rank=3),
-                               page(3, "Applications · Tracker", tab=1, process="chrome", rank=43, active=False),
-                               page(4, "Board · Tracker", tab=2, rank=60, active=False))
+                               page(3, "Applications · Tracker", tab=1, process="chrome", rank=8, active=False),
+                               page(4, "Board · Tracker", tab=2, rank=9, active=False))
         self.run_with_worker([lambda: self.say(5, " Computer, open the tracker.")])
         self.assertEqual((browser.shown, browser.browsed), (["Applications · Tracker"], []))
 
@@ -370,9 +370,9 @@ class JobOpenTest(JobFlow):
 
     def test_words_naming_no_page_or_company_say_so_and_open_it_as_it_is(self):
         browser = self.browser()
-        self.run_with_worker([lambda: self.say(5, " Computer, open the tracker for Zebra Corp.")])
+        self.run_with_worker([lambda: self.say(5, " Computer, open the tracker for Fabrikam Corp.")])
         self.assertEqual(browser.browsed, ["http://127.0.0.1:8802/"])
-        self.assertTrue(any('called "Zebra Corp"' in n for n in self.scribe.notes))
+        self.assertTrue(any('called "Fabrikam Corp"' in n for n in self.scribe.notes))
 
     def test_a_phrase_matched_by_meaning_is_searched_for_a_page(self):
         browser = self.browser()

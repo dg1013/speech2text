@@ -2,17 +2,16 @@
 
 Start the server first (server/live.sh), then run this and talk; it records at once (--idle waits instead). Each
 stretch of speech is printed once settled, with the words still being decided in grey below. Commands start with
-"computer" and run after a short pause: "computer, copy that", "computer, type ...", "computer, vim: ..." and the
-rest of actions.yaml. Enter in this terminal stands in for the pause: the grey line is final at once, and a
-command in it runs. A command may go on across a pause ("Computer, use vim... um... on the clipboard"): its words
-wait in grey for the rest, two more lines at most.
-"Computer, stop recording", Ctrl+Alt+F9 or POST /stop end the note and leave the scribe waiting; Ctrl+Alt+F9 or
-POST /start begin the next one. Ctrl+C quits, after the server's last words (press it again to quit at once). If
-the server isn't up yet or restarts mid-note, the scribe keeps recording, reconnects, and resends what the server
-hadn't settled. With --start-server (the hotkey's scribe has it) the scribe starts the server itself when none
-answers, and stops it again when it quits (s2t/live_server.py). A small keyword spotter listens to the same audio for
-"computer" (s2t/spotter.py), since the server sometimes loses the first word after a long pause; --no-spotter
-leaves the wake word to the transcript alone.
+"computer" and run after a short pause: "computer, copy that", "computer, type ...", "computer, vim: ..." and the rest
+of actions.yaml. Enter in this terminal stands in for the pause: the grey line is final at once, and a command in it
+runs. A command may go on across a pause ("Computer, open... uh... my notes"): its words wait in grey for
+the rest, two more lines at most. "Computer, stop recording", Ctrl+Alt+F9 or POST /stop end the note and leave the
+scribe waiting; Ctrl+Alt+F9 or POST /start begin the next one. Ctrl+C quits, after the server's last words (press it
+again to quit at once). If the server isn't up yet or restarts mid-note, the scribe keeps recording, reconnects, and
+resends what the server hadn't settled. With --start-server (the hotkey's scribe has it) the scribe starts the server
+itself when none answers, and stops it again when it quits (s2t/live_server.py). A small keyword spotter listens to
+the same audio for "computer" (s2t/spotter.py), since the server sometimes loses the first word after a long pause;
+--no-spotter leaves the wake word to the transcript alone.
 
 usage: python -m s2t.scribe [--url ws://127.0.0.1:8001/asr] [--start-server [--preset fast]] [--notes DIR]
        [--notebook DIR] [--pause 3] [--idle] [--api-port 8765] [--actions actions.yaml] [--no-spotter]

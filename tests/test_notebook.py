@@ -127,7 +127,7 @@ class NoteGrammarTest(unittest.TestCase):
 
     def test_other_applications_keep_their_phrases(self):
         for text in (" Computer, put that on the clipboard.", " Computer, add a task to renew the licence.",
-                     " Computer, note a phone call from the Beaconly office.", " Computer, note a chat message from Acme.",
+                     " Computer, note a phone call from the Relecloud office.", " Computer, note a chat message from Acme.",
                      " Computer, stop taking notes.", " Computer, open the clipboard.", " Computer, copy the note."):
             self.assertEqual(self.found(text), [], text)
 

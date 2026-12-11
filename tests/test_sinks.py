@@ -16,7 +16,7 @@ class SendKeysTest(unittest.TestCase):
     def test_long_or_non_ascii_text_is_pasted_instead(self):
         self.assertTrue(as_keystrokes("hello world"))
         self.assertFalse(as_keystrokes("x" * 500))
-        self.assertFalse(as_keystrokes("ഇപ്പൊ ഒരു company"))
+        self.assertFalse(as_keystrokes("réunion à 10 h"))
 
 
 class BrowserPagesTest(unittest.TestCase):

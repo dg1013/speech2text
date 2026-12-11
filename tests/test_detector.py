@@ -198,7 +198,7 @@ class DetectorTest(unittest.TestCase):
                      [(text.index(t), t) for t in text.split("\n\n")],
                      [(0.05, "human"), (0.45, "ai_assisted"), (None, None)])]
         scan = {"title": "fox.md", "text": text, "created_at": "2026-10-24T20:00:00+00:00", "word_count": len(text.split()),
-                "model": {"name": "EditLens", "model_id": "DarrenJiaImbue/editlens-qwen3-4b-merged-v3"},
+                "model": {"name": "EditLens", "model_id": "example/editlens-6b"},
                 "result": {"score": 0.3, "label": "ai_assisted", "thresholds": {"human_below": 0.2, "ai_at_or_above": 0.8}}}
         return scan, parts
 
@@ -250,10 +250,6 @@ class DetectorTest(unittest.TestCase):
             self.assertEqual(elsewhere.wait(5), -signal.SIGTERM)
         finally:
             elsewhere.kill()
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Redirecting(http.server.BaseHTTPRequestHandler):
@@ -319,3 +315,7 @@ class RedirectTest(unittest.TestCase):
     def test_a_redirect_to_the_same_address_is_followed(self):
         self.assertEqual(self.detector._request("GET", "/moved"), {"status": "ok"})
         self.assertEqual(Redirecting.seen, [("/moved", "Bearer not-a-real-key"), ("/health", "Bearer not-a-real-key")])
+
+
+if __name__ == "__main__":
+    unittest.main()

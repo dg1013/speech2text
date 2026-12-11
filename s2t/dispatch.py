@@ -6,26 +6,25 @@ except "new paragraph", which becomes the note's own paragraph mark. Switches (s
 number, a note starting or ending) take effect at once; the rest (clipboard, typing, file, http, shell,
 vim, the tracker, the notebook, and your own commands') run one at a time, in order.
 
-A question to you takes "computer, yes" / "computer, no" or the y / n keys in the scribe's terminal; a choice
-("which application?") takes "computer, one", "computer, two", ... or the number keys. Without "computer" an answer
-is speech, and so is "stop recording", but since the live server sometimes writes
-other words for it, a line that says nothing but such a command (alone: in actions.yaml; an answer only while the
-scribe waits for one) is noted in the log as heard without the wake word and not run. Where the wake-word spotter
-heard "computer" open a line (seg["wake"], s2t/spotter.py) and the server's words lack it, the wake word is put back
-when that makes a command, which then runs as if the server had heard it; the log says so (_woken). A command said
-while the scribe waits for an answer runs after it, and says so. "Did you mean ...?", for a command matched by
-meaning only well enough to ask, waits for the long pause, as a command that takes your words does, since the
-sentence may go on; and a newer command drops it, asked or still queued: you went on to something else. Words after
-"computer" that nothing matched are asked of vimBot's model, when it runs or you agree to start it (_guess,
-s2t/guess.py), and its pick is asked about the same way. A yes runs the command after one more question, whether to
-save the words as a way to say it (_offer_to_save; nothing is learned without that yes); after a no, "computer, that
-was: <the command>" saves them as another. When vimBot
-asks a question, your next sentence is its answer, and that sentence stays out of the note. "Computer, new note" said
-without a title asks what the text note is called (ask_words, _note_title): the answer is your next line said after
-"computer" that the rules make no command of (a title may sound like a command by meaning), and it stays out of the
-note too; a command of the rules said instead runs, and drops the question. Between "computer,
-take notes on <name>" and "computer, end the note" (or the end of the recording) what you say is collected for
-that note in the notebook folder (s2t/sinks/notebook.py); it stays in the note as well.
+A question to you takes "computer, yes" / "computer, no" or the y / n keys in the scribe's terminal; a choice ("which
+application?") takes "computer, one", "computer, two", ... or the number keys. Without "computer" an answer is speech,
+and so is "stop recording", but since the live server sometimes writes other words for it, a line that says nothing
+but such a command (alone: in actions.yaml; an answer only while the scribe waits for one) is noted in the log as
+heard without the wake word and not run. Where the wake-word spotter heard "computer" open a line (seg["wake"],
+s2t/spotter.py) and the server's words lack it, the wake word is put back when that makes a command, which then runs
+as if the server had heard it; the log says so (_woken). A command said while the scribe waits for an answer runs
+after it, and says so. "Did you mean ...?", for a command matched by meaning only well enough to ask, waits for the
+long pause, as a command that takes your words does, since the sentence may go on; and a newer command drops it, asked
+or still queued: you went on to something else. Words after "computer" that nothing matched are asked of vimBot's
+model, when it runs or you agree to start it (_guess, s2t/guess.py), and its pick is asked about the same way. A yes
+runs the command after one more question, whether to save the words as a way to say it (_offer_to_save; nothing is
+learned without that yes); after a no, "computer, that was: <the command>" saves them as another. When vimBot asks a
+question, your next sentence is its answer, and that sentence stays out of the note. "Computer, new note" said without
+a title asks what the text note is called (ask_words, _note_title): the answer is your next line said after "computer"
+that the rules make no command of (a title may sound like a command by meaning), and it stays out of the note too; a
+command of the rules said instead runs, and drops the question. Between "computer, take notes on <name>" and
+"computer, end the note" (or the end of the recording) what you say is collected for that note in the notebook folder
+(s2t/sinks/notebook.py); it stays in the note as well.
 
 Audio from a file (the scribe's --input) is not you, and gives no orders: what it says after "computer" is read
 and shown as a command, and not carried out (_from_a_file). The scribe may be told that a file's commands may write
@@ -35,10 +34,10 @@ from it; dictation stays off; vimBot's model isn't asked about its words; and Wi
 (NoWindows, s2t/sinks/windows.py). The queue and the switches refuse a file's work a second time (_put, _switch), so
 that a mix-in of your own commands can't run it by another way.
 
-A command is read with its slots checked (s2t/slots.py) against the scribe's World: the tracker's companies, kept
-from the last time they were fetched, the notebook's notes, and whether a phrase waits to be taught (and what
-your own commands add: _world_extra). When the rules' reading can't be what was meant and another fits, the scribe says it read the phrase so;
-when several fit, it asks which ("computer, one", "computer, two", ...).
+A command is read with its slots checked (s2t/slots.py) against the scribe's World: the tracker's companies, kept from
+the last time they were fetched, the notebook's notes, and whether a phrase waits to be taught (and what your own
+commands add: _world_extra). When the rules' reading can't be what was meant and another fits, the scribe says it read
+the phrase so; when several fit, it asks which ("computer, one", "computer, two", ...).
 """
 import asyncio
 import collections
@@ -61,7 +60,6 @@ from s2t.notes_app import APP as NOTES, NotesApp
 from s2t.pages import Pages, page_title
 from s2t.sinks.tracker import find_company, generic, section, titled
 from s2t.sinks.notebook import EVERYTHING, Notebook, pretty, split_named, title as note_title
-from s2t.sinks.review import Review, request as review_request, resume_name
 from s2t.sinks.vim import GUESS as MODEL_GUESS, NAME as MODEL_SERVER, VimBot, instruction as vim_instruction
 from s2t.sinks.vim_folder import VimFolder, beside, check as folder_check
 from s2t.sinks.windows import TITLE, WINDOW_STAND_INS, NoWindows, Windows, find_window
@@ -155,7 +153,6 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         self.tracker_set_up = "tracker" in config  # local.yaml has its section: without it, it is never asked anything
         self.files = Files(config.get("files") or {}, root=ROOT)
         self.detector = Detector(config.get("detector") or {})
-        self.review = Review(config.get("review") or {})
         self.current_file = None  # a Found (s2t/files.py) chosen by voice, for commands that take a file
         self.notebook = Notebook(config.get("notebook") or {})
         recordings = getattr(getattr(scribe, "args", None), "notes", None)  # the scribe's own notes folder
@@ -441,9 +438,8 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
     def _not_a_command(self, said, seg=None, session=None):
         """Words after the wake word that no rule and no example took. They stay in the note; vimBot's model is asked
         what they mean, in the worker's turn (_guess), when it may be; otherwise they are no command, said so here.
-        Words read as a command of a tool of the author's own that isn't set up here (Grammar.not_set_up) are as any
-        others the scribe doesn't know, but the model isn't asked about them; the nearest command named is one set up
-        here."""
+        Words read as a command of a tool that isn't set up here (Grammar.not_set_up) are as any others the scribe
+        doesn't know, but the model isn't asked about them; the nearest command named is one set up here."""
         said = " ".join(said.split())
         self._last_unknown = said
         intents = self.grammar.intents
@@ -824,7 +820,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         """vimBot's model, asked which command the words mean, when it runs (or you agree to start it). Each step is
         said as it happens: what it is asked, what it picked, then "Run ...?"; nothing runs without your yes. All of
         it, and what came of it, goes into the trace (s2t/guess.py: guess: trace:, `python -m s2t.guess`). With no
-        pick the words are no command, as before; a command said meanwhile drops the question (_supersede)."""
+        pick the words are no command; a command said meanwhile drops the question (_supersede)."""
         words = self.grammar.said(said) or said
         trace = {"id": os.urandom(4).hex(), "t": datetime.datetime.now().isoformat(timespec="seconds"),
                  "session": getattr(session, "name", None), "at": round(float(seg.get("start", 0.0)), 1), "heard": said,
@@ -852,7 +848,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         trace["asked"] = True
         try:
             got = await self.guess.pick(words, intents)
-        except Exception as e:  # noqa: BLE001  its server stopped, or answered nonsense: no command, as before
+        except Exception as e:  # noqa: BLE001  its server stopped, or answered nonsense: the words are no command
             trace["error"] = f"{type(e).__name__}: {e}"[:200]
             usage.record("guessed", outcome="failed", error=type(e).__name__)
             self._say_unknown(said, near, f"vimBot's model couldn't be asked ({e})")
@@ -956,7 +952,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
 
     def set_dictation(self, on, window=""):
         """window: the one dictated lines go into ("type what I say into Notepad"), brought to the front before each;
-        "" (or "the window"): the focused window, as before."""
+        "" (or "the window"): the focused window."""
         window = "" if WINDOW_STAND_INS.fullmatch(window.strip(" ,.;:!?")) else window.strip(" ,.;:!?")
         if on and self.from_file:  # whoever asks (a line, the control API): a file's words are typed nowhere
             self.note(f"dictation mode stays off: {FILE_AUDIO}")
@@ -1196,9 +1192,6 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         if c.do == "detector":
             await self._check_ai(c.rule.get("action", "file"), c.args.get("text", "").strip(), session)
             return
-        if c.do == "review":
-            await self._review(c.args.get("text", "").strip())
-            return
         if c.do == "tracker" and c.rule.get("action") == "open":
             await self._job_open(c.args.get("text", "").strip(), exact="intent" not in c.rule)
             return
@@ -1433,44 +1426,6 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         self.scribe.view.file = found.name
         self.note(f"file: {found.describe()}")
         return found
-
-    # --- a resume's fit for a job, reviewed by Claude Code ---
-
-    async def _review(self, words):
-        """"Computer, check suitability for <job> using the resume <name>": the resume found by the name said (asked
-        which when several fit), then Claude Code opened beside this window on the words as heard and that resume,
-        to review it with the review skill local.yaml names, which records the review (s2t/sinks/review.py).
-        Without a name, the skill takes its own default resume; with one no file fits, Claude Code looks for it."""
-        named = resume_name(words)
-        found = self.files.named(named) if named else []
-        resume, missing = None, None
-        if len(found) > 1 and self.files.letters_differ(found):
-            resume = await self._choose_file(found, f'resume called "{named}"')
-            if resume is None:
-                self.note("no resume picked, so no review")
-                self._did("not done")
-                return
-        elif found:
-            resume = self._set_file(found[0])
-        elif named:
-            missing = self.files.looked_in(named)
-            self.note(f'no file is called anything like "{missing[0]}" in {", ".join(missing[1])}; Claude Code will '
-                      "look for it")
-        text = review_request(words, self.review.skill, resume, missing)
-        try:
-            spot = await self._beside_scribe()
-        except Exception as e:  # noqa: BLE001  the window still opens, wherever Windows puts it
-            spot = None
-            self.note(f"Claude Code: couldn't find where to put the window ({e})")
-        try:
-            path = await self.review.open(text, spot, self.note)
-        except Exception as e:  # noqa: BLE001  no Claude Code, no folder, or no terminal: say so, nothing else lost
-            self.note(f"Claude Code couldn't be opened for the review ({e})")
-            self._did("failed", e)
-            return
-        self.note(f"Claude Code is opening beside this window to review {resume.name if resume else 'your resume'} "
-                  f"with the {self.review.skill} skill: answer it there. Claude Code runs in the cloud, so the resume "
-                  f"and the posting go to it (request: {pretty(path)})")
 
     # --- the AI-text detector ---
 

@@ -1,9 +1,9 @@
 # Spoken commands for the scribe (python -m s2t.scribe). Say the wake word at the start of a sentence, then a
 # command, then pause, or press Enter in the scribe's window to act at once. A command with a fixed phrase runs
 # after `settle` seconds of quiet; one that takes your words (vim, edit the clipboard, tracker task, type) after three
-# times that (4.5 s), and one still missing its words ("computer, use vim on the..."), after four times (6 s),
-# since you may still be finding them. Until it runs, what you say next is part of it ("computer, use vim on the
-# last saved... um... clipboard... to make it lowercase"), up to three lines in all, so to dictate right after
+# times that (4.5 s), and one still missing its words ("computer, run vim on my..."), after four times (6 s),
+# since you may still be finding them. Until it runs, what you say next is part of it ("computer, run vim on my
+# current... uh... clipboard... to sort the lines"), up to three lines in all, so to dictate right after
 # such a command, press Enter or let the pause run. Commands show in white, marked », and stay out of the note.
 # Speak after the high beep: it means the microphone is live (the hotkey's two rising beeps only mean the scribe
 # is starting); a recording's first line still counts as a command without "computer" for the rules marked bare.
@@ -21,17 +21,15 @@
 #   "Computer, open the tracker."        brings its page forward if a browser has it open, else opens it
 #   "Computer, choose a file."           lists recent files to pick from by number (see files: below)
 #   "Computer, check the file for AI."   scores the chosen file with the AI-text detector (see local.example.yaml)
-#   "Computer, check suitability for the Frostline data analyst role using the resume Analyst Draft in my
-#    documents."                          opens Claude Code beside this window to review it (see local.example.yaml)
 #   "Computer, note: buy milk."           adds a line to today's journal page (see notebook: below)
 #   "Computer, add to the shopping list: eggs."   adds a line to that note, made the first time it is named
 #   "Computer, take notes on the Frostline meeting." ... "Computer, end the note."   what you say in between
 #   "Computer, new note."                asks what the text note is called; your next line, after "computer", names it
 #   "Computer, open my notes."           every note on the notes page, in the browser (see notebook: below)
 #
-# vimBot, the tracker, the AI-text detector and the resume review are the author's own tools: their commands work
-# only on the author's computer (README, "Only on the author's computer"). For the tracker, this file has the basic
-# commands only; the author's computer has many more, from a folder of local commands (README, "Your own commands").
+# vimBot, the tracker and the AI-text detector are programs this repo doesn't include: their commands need them, and
+# settings for them (README, "Only on the author's computer"). For the tracker, this file has the basic commands only;
+# the author's computer has many more, from a folder of local commands (README, "Your own commands").
 
 wake_word: computer
 settle: 1.5  # seconds; matches server/live.sh's --pause-segmentation-seconds, so a command always ends its line
@@ -40,8 +38,8 @@ settle: 1.5  # seconds; matches server/live.sh's --pause-segmentation-seconds, s
 # (case doesn't matter), and a named group such as (?P<text>...) passes those words on. Quote "yes" and "no":
 # YAML reads them bare as true and false.
 #   do:    stop, new_note, paragraph, dictation_on, dictation_off, "yes", "no", choose   (built in)
-#          clipboard, type, file, http, shell, vim, tracker, notebook, files, detector, review   (act on
-#          the text, or on what the rule names)
+#          clipboard, type, file, http, shell, vim, tracker, notebook, files, detector   (act on the text, or on
+#          what the rule names)
 #   text:  last (the speech just before the command), note (this recording's transcript so far), result (vimBot's
 #          last command);
 #          without it, the (?P<text>...) group
@@ -60,8 +58,7 @@ settle: 1.5  # seconds; matches server/live.sh's --pause-segmentation-seconds, s
 #   defer: true     takes nothing: a phrase this rule matches is left to what it means, as if neither it nor any
 #          rule after it had matched (a folder of your own commands uses it to keep a phrase from this file's rules)
 # Before the rules see a phrase, each thing it names is put in one spelling (s2t/canon.py): "the most recently
-# copied item", "what I just copied" and "flip board" all read "the clipboard", "Vimbit" reads "vimbot", "CV" and
-# the accented spellings read "resume".
+# copied item", "what I just copied" and "flip board" all read "the clipboard", and "Vimbit" reads "vimbot".
 # A phrase none of these match is tried by meaning next, against the examples in intents.yaml (s2t/intents.py):
 # near enough runs, middling asks "Did you mean ...?", and one that is nothing near either is asked of vimBot's model
 # (on the author's computer: see guess: in local.example.yaml), whose pick is asked about the same way. A phrase you
@@ -118,9 +115,9 @@ commands:
     do: type
   - say: 'type\b(?:[\W_]+(?:the words?|out|(?:in|into) the window))?[\W_]*(?P<text>.+)'  # "type the words ...", "type out ...": not those words
     do: type
-  # Only on the author's computer: the commands below need the author's own vimBot, set up in local.yaml
+  # Only on the author's computer: the commands below need vimBot, set up in local.yaml
   # (local.example.yaml shows how). On a computer without it, saying one makes no command; the words stay in the note.
-  # "edit the clipboard", "vim the clipboard", "vimBot, open the clipboard", "use vim on the last saved clipboard
+  # "edit the clipboard", "vim the clipboard", "vimBot, open the clipboard", "run vim on my current clipboard
   # to ...": an instruction may follow "to", "and" or "so". Whisper sometimes hears "clipboard" as "flipboard" or
   # "clip board", and "vimBot" as "vim bot", "Vimbit", "Vimba" or "vimB" (server/vocab.txt makes it "vimBot" more
   # often).
@@ -136,9 +133,9 @@ commands:
     do: vim
     action: clipboard
     bare: true
-  # "vim" and "clipboard" anywhere else: opens it, with the words from a "to" on as the instruction ("convert what's
-  # on the clipboard to lowercase using vim"), or with none. A catch-all: the phrase's meaning may win over it
-  # ("put what I copied into vim and tidy it up" keeps "tidy it up" that way).
+  # "vim" and "clipboard" anywhere else: opens it, with the words from a "to" on as the instruction ("change the
+  # clipboard to lowercase using vim"), or with none. A catch-all: the phrase's meaning may win over it ("put what I
+  # copied into vim and tidy it up" keeps "tidy it up" that way).
   - say: '(?=.*\bvim)(?=.*(?:clip|flip)[\W_]*board).*?(?:\b(?P<text>to\b(?![\W_]*vim)[\W_]*[^.!?]+?)(?:[\W_]+(?:using|with|in|via)[\W_]+vim(?:[\W_]*b(?:ot|it|a)?)?)?)?[\W_]*'
     do: vim
     action: clipboard
@@ -248,22 +245,7 @@ commands:
     do: notebook
     action: open
 
-  # Only on the author's computer: the commands below need the author's own resume review (Claude Code with its skill,
-  # and the tracker), set up in local.yaml (local.example.yaml shows how). On a computer without it, saying one
-  # makes no command; the words stay in the note.
-  # a resume's fit for a job, reviewed by Claude Code: "check suitability for the data analyst role at Halvorsen
-  # using the resume analyst draft", "does my resume fit the Frostline job", "review my resume for the Acme
-  # position". The words go to Claude Code as heard, and the resume is found by the name after "using the resume"
-  # (or file, CV). Whisper's usual mishearings of "suitability" are read too, and a request may run over several
-  # sentences. A
-  # guess (score 0.7, the bar a match by meaning runs at): "add a task to tailor my resume" means a tracker task, which
-  # intents.yaml knows (0.70) and this rule can't tell, so a meaning that would run on its own wins over it
-  - say: '(?P<text>(?:(?=.*(?:\bsuitab|\bsuit[\W_]*ability\b|\bgood[\W_]+ability\b))|(?=.*\b(?:fit|fits|fitting|match|matches|suit|suits|suited|compare|review|tailor)\b)(?=.*\b(?:r[eé]sum[eé]s?|cvs?)\b)).*)'
-    do: review
-    runs_on: true
-    score: 0.7
-
-  # Only on the author's computer: the commands below need the author's own AI-text detector, set up in local.yaml
+  # Only on the author's computer: the commands below need the AI-text detector it runs, set up in local.yaml
   # (local.example.yaml shows how). On a computer without it, saying one makes no command; the words stay in the note.
   # the AI-text detector (see detector: in local.example.yaml)
   - say: '(?:check|run|scan|test) (?:the )?(?:current )?file (?:for|with) (?:the )?ai(?: check| detector)?'
@@ -288,7 +270,7 @@ commands:
   # a file and the AI check in one breath ("choose a file for an AI check", "check the newest download for AI
   # generated text", "was the last file I saved written by AI"): the whole phrase says which file
   # (s2t/files.py: source). "AI" must be the check's ("AI check", "for AI", "by AI", "AI-written"), not part of a
-  # name: a company whose name ends in "AI" must not make a resume fit request an AI check
+  # name: a file called after a company whose name ends in "AI" is no AI check
   - say: '(?P<text>(?=.*\b(?:file|document|download)s?\b)(?=.*(?:\bai[\W_]*(?:check|detect|written|generated|text|content|score)|\b(?:for|by|with)[\W_]+(?:an[\W_]+|the[\W_]+)?ai\b)).*)'
     do: detector
     action: file
@@ -308,7 +290,6 @@ commands:
     do: files
     action: forget
   # Examples to adapt. http posts only to this computer (127.0.0.1). shell runs exactly the program and arguments
-
   # given here, with the spoken text in place of {text} and, as JSON, on its input; confirm: true asks first.
   # - say: log that
   #   do: file
@@ -329,11 +310,11 @@ commands:
 server:
   args: []
 
-# The author's own tools are set up in local.yaml, which isn't published, so they work only on the author's computer:
-# vimBot (vim:) and its model's guesses at commands nothing matched (guess:), the tracker (tracker:), the
-# AI-text detector (detector:) and the resume review (review:). local.example.yaml shows those
-# sections. On a computer without them, saying one of their commands makes no command (s2t/commands.py): the words
-# stay in the note, as any words the scribe doesn't know do, and vimBot's model isn't asked about them.
+# The programs this repo doesn't include are set up in local.yaml, which isn't published, so they work only there:
+# vimBot (vim:) and its model's guesses at commands nothing matched (guess:), the tracker (tracker:) and the AI-text
+# detector (detector:). local.example.yaml shows those sections. On a computer without them, saying one of their
+# commands makes no command (s2t/commands.py): the words stay in the note, as any words the scribe doesn't know do, and
+# vimBot's model isn't asked about them.
 
 # Files a command can work on ("computer, choose a file", "use the file quarterly report", "pick a file"): the
 # newest in these folders (looked into two levels deep), of these kinds. The choice shows in the status line.
@@ -354,10 +335,10 @@ files:
 #                                                      (and stays in the recording's note); with no note being
 #                                                      taken, "end the note" ends the recording
 #   "Computer, open my notes."                         the notes page (s2t/notes_app.py, on 127.0.0.1:`port`): these
-#                                                      notes, the journal, each recording's note and the transcripts
-#                                                      of audio files, newest first, searchable, following them as they
-#                                                      are written; the Desktop shortcut "s2t notes" opens it too
-#                                                      (scripts/install_notes.sh)
+#                                                      notes, the journal and each recording's note (and transcripts,
+#                                                      when `transcripts` names a folder of them), newest first,
+#                                                      searchable, following them as they are written; the Desktop
+#                                                      shortcut "s2t notes" opens it too (scripts/install_notes.sh)
 #   "Computer, open the shopping list note."           that note on the notes page ("open the journal": today's page;
 #                                                      "show this note": this recording's, as it grows); a notes page
 #                                                      open already turns to it and comes forward
@@ -370,5 +351,5 @@ files:
 notebook:
   folder: ~/notes
   port: 8003
-  # transcripts: ~/transcripts   # the transcripts it lists, if not the transcriber's notes/offline beside this repo
+  # transcripts: ~/transcripts   # a folder of transcripts of audio files (Markdown) to list too; none unless set
   # browser: ['C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', '--app={url}']   # a window of its own

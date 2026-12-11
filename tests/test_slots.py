@@ -34,9 +34,9 @@ class TypesTest(unittest.TestCase):
     def test_company(self):
         self.assertEqual(self.find("company", "Frostline")[0], FOUND)
         self.assertEqual(self.find("company", "the frost line")[1]["name"], "Frostline")  # Whisper's spacing
-        self.assertEqual(self.find("company", "search going overall")[0], IMPOSSIBLE)  # its own words, no company
-        self.assertEqual(self.find("company", "search going overall", own=False)[0], MISSING)  # a command's words
-        for stand_in in ("it", "this one", "the application", "", "my job"):
+        self.assertEqual(self.find("company", "weather later on")[0], IMPOSSIBLE)  # its own words, no company
+        self.assertEqual(self.find("company", "weather later on", own=False)[0], MISSING)  # a command's words
+        for stand_in in ("it", "this one", "the application", "", "our company"):
             self.assertEqual(self.find("company", stand_in)[0], MISSING, stand_in)
         self.assertEqual(self.find("company", "Frostline", World())[0], UNCHECKED)  # the tracker isn't reachable
 
@@ -74,18 +74,11 @@ class TypesTest(unittest.TestCase):
         self.assertEqual(self.find("file", "the file", World(files=world.files, current_file=True))[0], FOUND)
         self.assertEqual(self.find("file", "quarterly report", World())[0], UNCHECKED)  # no scan yet
 
-    def test_a_resume_named_after_the_word(self):
-        world = World(files=Snapshot(Files({"folders": []}), [found("Jordan Example Resume.docx")], 0.0))
-        said = "check suitability for the data role using the resume {}"
-        self.assertEqual(self.find("resume", said.format("Jordan Example"), world), (FOUND, "Jordan Example Resume.docx"))
-        self.assertEqual(self.find("resume", said.format("Jane Doe"), world)[0], UNCHECKED)  # Claude Code looks for it
-        self.assertEqual(self.find("resume", "check my suitability for the data role", world)[0], MISSING)  # its own
-
     def test_state(self):
         self.assertEqual(self.find("unknown", "", World(unknown=True))[0], FOUND)
         self.assertEqual(self.find("unknown", "", World())[0], IMPOSSIBLE)  # nothing to teach
 
-    # --- the sharper checks: a slot's keys, and the types the catch-all text was split into ---
+    # --- a slot's keys (open, archived, future, past, kinds, source), and the types for free words ---
 
     def test_a_company_with_an_open_or_an_archived_application(self):
         self.assertEqual(self.find("company", "Frostline", open=True)[0], FOUND)
@@ -143,10 +136,6 @@ class TypesTest(unittest.TestCase):
         self.assertEqual(self.find("file", "budget", world)[0], FOUND)  # no kinds asked: any
         self.assertEqual(self.find("file", "pick a file", world, kinds=["docx"])[0], FOUND)  # not known yet
         self.assertEqual(self.find("file", "the file", World(files=world.files, current_file=True), kinds=["docx"])[0], FOUND)
-        resume = World(files=Snapshot(Files({"folders": []}), [found("Jane Doe Resume.txt")], 0.0))
-        said = "check suitability for the data role using the resume Jane Doe"
-        self.assertEqual(self.find("resume", said, resume, kinds=["docx", "pdf"])[0], IMPOSSIBLE)
-        self.assertEqual(self.find("resume", said, resume)[0], FOUND)
 
     def test_a_window_to_type_into(self):
         self.assertEqual(self.find("window", "Notepad")[1]["title"], "Untitled - Notepad")
@@ -176,10 +165,10 @@ class TypesTest(unittest.TestCase):
 
     def test_companies_with_their_applications(self):
         companies = [{"id": 1, "name": "Frostline"}, {"id": 2, "name": "Oldfield"}]
-        open_apps = [{"id": 9, "status": "screening", "company": {"id": 1}}]
-        archived = [{"id": 6, "status": "applied", "company": {"id": 2}}, {"id": 7, "company": {"id": 1}}]
+        open_apps = [{"id": 9, "status": "waiting", "company": {"id": 1}}]
+        archived = [{"id": 6, "status": "sent", "company": {"id": 2}}, {"id": 7, "company": {"id": 1}}]
         self.assertEqual(with_applications(companies, open_apps, archived), [
-            {"id": 1, "name": "Frostline", "applications": [{"id": 9, "status": "screening"}], "archived": 1},
+            {"id": 1, "name": "Frostline", "applications": [{"id": 9, "status": "waiting"}], "archived": 1},
             {"id": 2, "name": "Oldfield", "applications": [], "archived": 1}])
 
 
@@ -216,7 +205,7 @@ class OddNameTest(unittest.TestCase):
         self.assertEqual(odd_name("Journal that buy milk")[1], True)
         self.assertEqual(odd_name("the tracker"), ("another command's word", False))
         self.assertEqual(odd_name("my tasks"), ("another command's word", False))
-        for fine in ("Shopping list", "Monday meeting", "Frostline prep notes", "Ideas"):
+        for fine in ("Shopping list", "Monday meeting", "Frostline lunch notes", "Ideas"):
             self.assertIsNone(odd_name(fine), fine)
 
 
@@ -238,8 +227,8 @@ class ReadTest(unittest.TestCase):
         return self.SLOTS.read(c, world)
 
     def test_a_company_that_isnt_one(self):
-        reading = self.read(command("tracker", "message", {"company": "search going overall"}))
-        self.assertEqual(reading.defects, ['no company called "search going overall"'])
+        reading = self.read(command("tracker", "message", {"company": "weather later on"}))
+        self.assertEqual(reading.defects, ['no company called "weather later on"'])
         self.assertEqual(self.read(command("tracker", "message", {"company": "Acme"})).defects, [])
         self.assertEqual(self.read(command("tracker", "message", {"company": "Acme"}), World()).defects, [])
 

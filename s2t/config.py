@@ -1,17 +1,16 @@
 """Settings shared by the s2t programs.
 
 no_telemetry() turns off the usage reports of the libraries s2t loads, always. ONNX Runtime (WhisperLiveKit's voice
-detector in the server; the speaker voiceprints that also used it moved to the transcriber) otherwise reports each
-new model session to mobile.events.data.microsoft.com, and it reads its switch only when it is first imported, so
-this runs from s2t/__init__.py: python -m s2t.<tool> imports the package before anything else.
-scripts/offline_check.sh found the reports and checks they stay off.
+detector in the server) otherwise reports each new model session to mobile.events.data.microsoft.com, and it reads its
+switch only when it is first imported, so this runs from s2t/__init__.py: python -m s2t.<tool> imports the package
+before anything else. scripts/offline_check.sh found the reports and checks they stay off.
 
 offline() also keeps model libraries from downloading: the same switches server/live.sh sets, so whatever a
 program loads comes from the local caches or fails. S2T_OFFLINE=0 lifts it, for a deliberate one-time download.
 
 with_local() reads local.yaml, this computer's own settings (its folders and the programs it starts), on top of
-actions.yaml's. The scribe, the notes page and the usage counts read it; the tests and the evals read actions.yaml
-alone. Git ignores local.yaml, and local.example.yaml shows its keys.
+actions.yaml's. The scribe, the notes page and the usage counts read it; the tests and the commands eval read
+local.example.yaml in its place. Git ignores local.yaml, and local.example.yaml shows its keys.
 """
 import os
 

@@ -16,7 +16,7 @@
     notebook: "None yet. Say “computer, add to the shopping list: eggs”.",
     journal: "None yet. Say “computer, note: buy milk”.",
     recording: "None yet. Press Ctrl+Alt+F9 and talk.",
-    transcript: "None yet. In the transcriber's folder, python -m transcriber.offline REC writes them.",
+    transcript: "None yet. They are Markdown files in the folder that notebook: transcripts: names.",
   };
   const TIPS = [
     ["computer, note: buy milk", "a line in today's journal page"],
@@ -49,6 +49,7 @@
   const same = (a, b) => a && b && a.kind === b.kind && a.id === b.id;
   const noteUrl = (n) => `/api/note?kind=${n.kind}&id=${encodeURIComponent(n.id)}`;
   const words = (n) => (n === 1 ? "1 word" : `${n.toLocaleString()} words`);
+  const kinds = () => KINDS.filter(([kind]) => kind !== "transcript" || s.folders.transcript);  // if a folder is set
 
   function route() {
     const m = location.hash.match(/^#\/(notebook|journal|recording|transcript)\/(.+)$/);
@@ -119,7 +120,7 @@
       list.append(head);
       for (const item of s.results) list.append(row(item, current, item.snippet));
     } else {
-      for (const [kind, name] of KINDS) {
+      for (const [kind, name] of kinds()) {
         const items = s.items.filter((i) => i.kind === kind);
         const group = el("section", "group");
         const h = el("h2");
@@ -140,7 +141,7 @@
     document.title = `Notes · ${APP}`;
     const home = el("div", "home");
     home.append(el("h1", null, "Your notes"));
-    home.append(el("p", "counts", KINDS.map(([kind]) => {
+    home.append(el("p", "counts", kinds().map(([kind]) => {
       const n = s.items.filter((i) => i.kind === kind).length;
       return `${n} ${NOUNS[kind][n === 1 ? 0 : 1]}`;
     }).join(" · ")));
@@ -169,7 +170,7 @@
     if (Object.keys(s.folders).length) {
       home.append(el("h2", null, "Where they are"));
       const folders = el("div", "folders");
-      for (const [kind, name] of KINDS) {
+      for (const [kind, name] of kinds()) {
         const line = el("div", null, `${name}: `);
         line.append(el("code", null, s.folders[kind]));
         folders.append(line);

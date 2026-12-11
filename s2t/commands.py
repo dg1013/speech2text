@@ -30,10 +30,10 @@ words lack it (s2t/spotter.py), the wake word is put back, in front of the words
 two, if that makes a command (Grammar.woken).
 
 A command's reading is checked against what it needs (its slots in intents.yaml, s2t/slots.py) before it is taken:
-"how is my search going overall" matches the rule for where an application stands, but no company is called "search
-going overall", so the phrase's other readings are tried (every other rule that matches it, and the commands it is
-near by meaning), and the one without such a defect is taken, here "my numbers"; when several fit, the scribe asks
-which. The check needs the scribe's World (Grammar.world): without it, the rules decide alone, as before.
+"jot down the parcel comes on Monday" matches the rule for adding to a named note, but "Monday" is a day and no note's
+name, so the phrase's other readings are tried (every other rule that matches it, and the commands it is near by
+meaning), and the one without such a defect is taken, here the journal; when several fit, the scribe asks which. The
+check needs the scribe's World (Grammar.world): without it, the rules decide alone.
 
 `python -m s2t.commands test "<line>"` shows what a line as Whisper writes it makes, and `eval` runs the
 regression set in tests/commands_eval.yaml (lines as Whisper writes them, made up for the tests, with the command
@@ -44,11 +44,11 @@ spoken right after a command, without that pause, make it part of the dictation 
 runs_on: then the command's text goes on to the pause, up to three sentences in all ("Computer, log call with
 Frostline. They want a second meeting."), since Whisper may end a sentence where the speaker only took a breath.
 
-The author's own tools (OWN_TOOLS: vimBot, the tracker, the AI-text detector, the resume review)
-are set up in local.yaml, which isn't published. Where a tool's section is missing, its rules and intents are there
-all the same, so a line is read exactly as on the author's computer; when that reading is one of that tool's
-commands, it is no command (Grammar.unset, Grammar.here): its words stay in the note, as any words the scribe doesn't
-know do, nothing asks about them, and vimBot's model is neither asked about them nor offered that tool's commands.
+The programs this repo doesn't include (OWN_TOOLS: vimBot, the tracker, the AI-text detector) are set up in
+local.yaml, which isn't published. Where a tool's section is missing, its rules and intents are there all the same, so
+a line is read exactly as on the author's computer; when that reading is one of that tool's commands, it is no command
+(Grammar.unset, Grammar.here): its words stay in the note, as any words the scribe doesn't know do, nothing asks about
+them, and vimBot's model is neither asked about them nor offered that tool's commands.
 """
 import copy
 import dataclasses
@@ -68,10 +68,10 @@ from s2t.slots import key as command_of
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EVAL = os.path.join(ROOT, "tests", "commands_eval.yaml")
 EXAMPLE = os.path.join(ROOT, "local.example.yaml")  # the author's local.yaml as published; the tests read it
-# The author's own tools, each a section of local.yaml and the `do:` of its commands. Where the settings have no such
-# section, as on any computer but the author's, that tool isn't set up: a line is read as on the author's computer,
-# and one read as that tool's command is no command (Grammar.unset).
-OWN_TOOLS = ("tracker", "detector", "vim", "review")
+# The programs this repo doesn't include, each a section of local.yaml and the `do:` of its commands. Where the
+# settings have no such section, as on any other computer, that tool isn't set up: a line is read as on the author's
+# computer, and one read as that tool's command is no command (Grammar.unset).
+OWN_TOOLS = ("tracker", "detector", "vim")
 CERTAIN = 1.0  # a rule's score unless it says less: a catch-all's command (score: 0.8) can lose to the phrase's meaning
 NEXT_SENTENCE = re.compile(r"[^.!?…]*[.!?…]*[\"'”’)\]]*")
 FILLERS = re.compile(r"\b(?:u+m+|u+h+m*|e+r+m+|a+h+|h+m+|m{2,})\b[\s.,!?…]*", re.I)  # "um", "uh", "hmm", ...
@@ -109,7 +109,7 @@ class Command:
     # example when matched by meaning
     unsure: bool = False  # matched by meaning, but not nearly enough to run without asking
     why: str = ""  # why this reading was taken over the one the rules made first (s2t/slots.py), as said
-    instead: str = ""  # that first reading's command ("tracker/standing"), for the usage log
+    instead: str = ""  # that first reading's command ("notebook/add"), for the usage log
     choices: list = None  # the readings that fit, when several do: the scribe asks which (unsure is then True)
     labels: list = None  # each choice in a few words
     refused: str = ""  # why it isn't run: a slot names what doesn't exist, and no other reading fits
@@ -173,8 +173,8 @@ class Grammar:
     def _find(self, text):
         """Every command in the text, in order, as a computer with every tool set up reads it. A phrase is tried with
         the sentence after it, and the one after that, while that may make a better command: a rule's command running
-        on (runs_on), or a longer phrase a rule matches where only meaning matched the shorter one ("convert what's in
-        the clipboard. To lowercase using vim")."""
+        on (runs_on), or a longer phrase a rule matches where only meaning matched the shorter one ("change the
+        clipboard. To lowercase using vim")."""
         found = []
         for m in self.sentence.finditer(text):
             end, command = m.end(), None
@@ -340,9 +340,8 @@ class Grammar:
         """The command a line says on its own without the wake word, among the rules marked alone: (alone: asked for
         answers, which the scribe looks for only while it waits for one): not to be run, but noted, since the live
         server sometimes writes other words for "computer". A line that is nothing but such a command, give or take
-        ALONE_EXTRA words;
-        None for a line that says more, or says it with a "not" ("don't stop recording"), or for a command of a tool
-        not set up here (here())."""
+        ALONE_EXTRA words; None for a line that says more, or says it with a "not" ("don't stop recording"), or for a
+        command of a tool not set up here (here())."""
         cleaned = clean(text)
         if NEGATION.search(cleaned):
             return None

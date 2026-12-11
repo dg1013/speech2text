@@ -7,7 +7,7 @@ import unittest
 
 from fastapi.testclient import TestClient
 
-from s2t.notes_app import ROOT, NotesApp, State, Store, build, serve
+from s2t.notes_app import NotesApp, State, Store, build, serve
 
 
 def write(path, text, age=0.0):
@@ -28,7 +28,7 @@ class Notes(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.folder = os.path.join(self.tmp.name, "notes")
         self.recordings = os.path.join(self.tmp.name, "recordings")
-        self.transcripts = os.path.join(self.tmp.name, "transcripts")  # made up, never the transcriber's
+        self.transcripts = os.path.join(self.tmp.name, "transcripts")
         self.shopping = write(os.path.join(self.folder, "shopping-list.md"),
                               "# Shopping list\n\n## 2026-10-23\n\n- 09:15 Eggs\n- 09:16 Oat milk\n", age=60)
         write(os.path.join(self.folder, "ideas.md"), "# Ideas\n\n## 2026-10-22\n\n**14:05** A voice controlled editor.\n\n",
@@ -194,10 +194,14 @@ class AppTest(Notes):
         self.assertEqual(app.address(), "http://localhost:8123/")
         self.assertEqual(app.address("transcript", "english/Team call"), "http://localhost:8123/#/transcript/english/Team%20call")
 
-    def test_the_transcripts_are_read_from_their_setting_else_from_the_transcribers_folder(self):
+    def test_the_transcripts_are_those_of_the_folder_set_and_without_one_there_are_none(self):
         self.assertEqual(NotesApp({"transcripts": self.transcripts}).transcripts, self.transcripts)
-        self.assertEqual(NotesApp({}).transcripts,  # only the name of the folder: nothing in it is read
-                         os.path.join(os.path.dirname(ROOT), "transcriber", "notes", "offline"))
+        self.assertEqual(set(self.store.folders()), {"notebook", "journal", "recording", "transcript"})
+        store = Store(self.folder, self.recordings, NotesApp({}).transcripts)
+        self.assertEqual({i["kind"] for i in store.items()}, {"notebook", "journal", "recording"})
+        self.assertIsNone(store.path("transcript", "Team call"))
+        self.assertIsNone(store.path("transcript", "README"))  # nor are they looked for in the folder it runs in
+        self.assertEqual(set(store.folders()), {"notebook", "journal", "recording"})  # the page leaves the part out
 
     def test_it_answers_while_it_runs_and_stops_by_itself_when_unused(self):
         with socket.socket() as s:

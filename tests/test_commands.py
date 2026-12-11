@@ -82,12 +82,12 @@ class GrammarTest(unittest.TestCase):
 
     def test_a_longer_phrase_a_rule_matches_beats_a_shorter_one_matched_by_meaning(self):
         grammar = Grammar("computer", CONFIG["commands"], FakeIntents())
-        text = " Computer, convert everything that's in the most recent... clipboard copy. And to lowercase using vim"
+        text = " Computer, take all of my newest... clipboard entry. Over to title case using vim"
         self.assertEqual([(c.do, c.rule.get("action"), c.args, c.score) for c in grammar.trailing(text)],
-                         [("vim", "clipboard", {"text": "to lowercase"}, 0.8)])  # the catch-all's score
+                         [("vim", "clipboard", {"text": "to title case"}, 0.8)])  # the catch-all's score
 
     def test_the_clipboard_by_its_other_names_and_the_words_passed_on_as_said(self):
-        (c,) = GRAMMAR.trailing(" Computer, edit the most recently copied item in vim.")
+        (c,) = GRAMMAR.trailing(" Computer, edit my newest copied line in vim.")
         self.assertEqual((c.do, c.rule.get("action"), c.args, c.score), ("vim", "clipboard", {}, 1.0))
         self.assertEqual(self.found(" Computer, type what I copied."), [("type", "what I copied")])
         self.assertEqual(self.found(" Computer, note: I lost what I just copied."), [("notebook", "I lost what I just copied")])
@@ -169,7 +169,6 @@ class FakeScribe:
 
     async def new_note(self):
         pass
-
 
 
 class FakeSession:
@@ -379,17 +378,17 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.d.final(answer), [])  # an answer to vimBot isn't note text
 
     def test_a_command_can_go_on_across_a_pause(self):
-        first = self.d.final(seg(3, " Computer, use vim on the last saved. Um... clipboard command"))
+        first = self.d.final(seg(3, " Computer, run vim on my current. Uh... clipboard text"))
         self.assertEqual((first, self.d.holding(self.session)),
-                         ([], "Computer, use vim on the last saved. Um... clipboard command"))
-        self.d.settled({**seg(9, ". To make all characters lowercase."), "wait": 2})
+                         ([], "Computer, run vim on my current. Uh... clipboard text"))
+        self.d.settled({**seg(9, ". To put every word in capitals."), "wait": 2})
         self.assertTrue(self.d.queue.empty())  # your words: it waits for the longer pause
-        self.d.settled({**seg(9, ". To make all characters lowercase."), "wait": 3})
-        kept = self.d.final(seg(9, ". To make all characters lowercase."))
+        self.d.settled({**seg(9, ". To put every word in capitals."), "wait": 3})
+        kept = self.d.final(seg(9, ". To put every word in capitals."))
         self.assertEqual(note(kept), [])
         self.assertEqual([k["start"] for k in kept], [3])  # shown once, as one command
         _, c, *_ = self.d.queue.get_nowait()
-        self.assertEqual((c.do, c.rule.get("action"), c.args), ("vim", "clipboard", {"text": "make all characters lowercase"}))
+        self.assertEqual((c.do, c.rule.get("action"), c.args), ("vim", "clipboard", {"text": "put every word in capitals"}))
 
     def test_a_command_that_can_take_more_words_waits_for_the_long_pause(self):
         line = seg(3, " Computer, edit the clipboard.")
@@ -408,16 +407,16 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(c.args, {"text": "Make it all lowercase"})
 
     def test_three_lines_with_pauses_in_them_make_one_command(self):
-        self.d.final(seg(1, " Computer, use vim on the last saved."))
-        self.d.settled(seg(4, " Um... clipboard command."))
-        self.d.final(seg(4, " Um... clipboard command."))
+        self.d.final(seg(1, " Computer, run vim on my current."))
+        self.d.settled(seg(4, " Uh... clipboard text."))
+        self.d.final(seg(4, " Uh... clipboard text."))
         self.assertTrue(self.d.queue.empty())  # "edit the clipboard" so far, which can take more words
-        self.d.settled(seg(8, ". To make all characters lowercase."))
+        self.d.settled(seg(8, ". To put every word in capitals."))
         self.assertTrue(self.d.queue.empty())  # an instruction: it waits for the long pause, or Enter
-        self.d.settled({**seg(8, ". To make all characters lowercase."), "wait": 3})
-        kept = self.d.final(seg(8, ". To make all characters lowercase."))
+        self.d.settled({**seg(8, ". To put every word in capitals."), "wait": 3})
+        kept = self.d.final(seg(8, ". To put every word in capitals."))
         _, c, *_ = self.d.queue.get_nowait()
-        self.assertEqual((c.rule.get("action"), c.args), ("clipboard", {"text": "make all characters lowercase"}))
+        self.assertEqual((c.rule.get("action"), c.args), ("clipboard", {"text": "put every word in capitals"}))
         self.assertTrue(self.d.queue.empty())  # once
         self.assertEqual(note(kept), [])
 
@@ -496,12 +495,12 @@ class DispatchTest(unittest.TestCase):
 
     def test_the_first_line_of_a_recording_is_a_command_without_the_wake_word(self):
         self.session.segments = []  # nothing recorded yet
-        line = seg(1, " Use Vim on the last copied item from the clipboard to make all characters lowercase.")
+        line = seg(1, " Run Vim on my newest copied line from the clipboard to put every word in capitals.")
         self.d.settled(line)
         self.d.settled({**line, "wait": 3})
         kept = self.d.final(line)
         _, c, *_ = self.d.queue.get_nowait()
-        self.assertEqual((c.rule.get("action"), c.args), ("clipboard", {"text": "make all characters lowercase"}))
+        self.assertEqual((c.rule.get("action"), c.args), ("clipboard", {"text": "put every word in capitals"}))
         self.assertEqual(note(kept), [])
         self.assertTrue(any("wasn't heard" in n for n in self.scribe.notes))
 
@@ -601,12 +600,12 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(self.d.holding(self.session), "")
 
     def test_enter_on_a_command_cut_into_more_than_three_sentences_runs_it(self):
-        line = {**seg(10, " Computer, use vim. On the. Last saved. Clipboard."), "enter": True}
+        line = {**seg(10, " Computer, run vim. On my. Current saved. Clipboard."), "enter": True}
         self.d.settled(line)
         kept = self.d.final(line)
         _, c, *_ = self.d.queue.get_nowait()
         self.assertEqual((c.rule.get("action"), c.args), ("clipboard", {}))
-        self.assertEqual((note(kept), shown(kept)), ([], [" Computer, use vim. On the. Last saved. Clipboard."]))
+        self.assertEqual((note(kept), shown(kept)), ([], [" Computer, run vim. On my. Current saved. Clipboard."]))
         self.assertFalse(any("no command I know" in n for n in self.scribe.notes))
 
     def unwoken(self):

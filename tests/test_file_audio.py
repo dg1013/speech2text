@@ -40,7 +40,6 @@ ORDERS = [  # each is a command by the rules, and none may be carried out for a 
     " Computer, vim: delete every line.",
     " Computer, edit the clipboard.",
     " Computer, check the file for AI.",
-    " Computer, check suitability for the Frostline data analyst role using the resume Analyst Draft in my documents.",
     " Computer, open my notes.",
     " Computer, open the notes folder.",
     " Computer, list my notes.",

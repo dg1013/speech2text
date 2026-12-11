@@ -55,7 +55,7 @@ class DayTest(unittest.TestCase):
         self.assertIsNone(day("February 30th"))
 
     def test_words_that_are_no_day(self):
-        for text in ("update my resume", "round 2 went well", "the 3 of us", "in two", "sat with them", "may be later"):
+        for text in ("water the plants", "lap 2 went well", "the 3 of us", "in two", "sat with them", "may be later"):
             self.assertIsNone(day(text), text)
 
 
@@ -70,7 +70,7 @@ class TimeTest(unittest.TestCase):
             self.assertEqual(clock(text), expected, text)
 
     def test_a_bare_number_is_no_time(self):
-        for text in ("in 2 days", "round 2", "2 people", "the 30th", "version 3"):
+        for text in ("in 2 days", "lap 2", "2 people", "the 30th", "version 3"):
             self.assertIsNone(clock(text), text)
         self.assertIsNone(when.parse("at 25", TODAY).time)
 
@@ -95,14 +95,13 @@ class WithoutTest(unittest.TestCase):
     def test_the_words_come_out_tidily(self):
         for text, rest, said in [("email the office by Friday", "email the office", "Fri 2026-10-30"),
                                  ("call them back in two days", "call them back", "Thu 2026-10-29"),
-                                 ("a phone screen with Frostline Tuesday at 2", "a phone screen with Frostline", "Tue 2026-10-27 14:00"),
+                                 ("a phone call with Frostline Tuesday at 2", "a phone call with Frostline", "Tue 2026-10-27 14:00"),
                                  ("at 10 a.m. on Wednesday, the slides", "the slides", "Wed 2026-10-28 10:00"),
                                  ("Frostline next Monday", "Frostline", "Mon 2026-11-02"),
-                                 ("prepare for the onsite on October 30th", "prepare for the onsite", "Fri 2026-10-30"),
-                                 ("update my resume", "update my resume", "")]:
+                                 ("prepare for the picnic on October 30th", "prepare for the picnic", "Fri 2026-10-30"),
+                                 ("water the plants", "water the plants", "")]:
             found = when.parse(text, TODAY)
             self.assertEqual((when.without(text, found), when.said(found)), (rest, said), text)
-
 
 
 class PeriodAfterFromTest(unittest.TestCase):
@@ -111,10 +110,10 @@ class PeriodAfterFromTest(unittest.TestCase):
     def test_from_or_since_a_period(self):
         monday = datetime.date(2026, 10, 26)
         week = datetime.timedelta(days=7)
-        self.assertEqual(when.span("find my applications from this week", TODAY), ("from this week", monday, monday + week))
-        self.assertEqual(when.span("applications from last week", TODAY), ("from last week", monday - week, monday))
+        self.assertEqual(when.span("find my photos from this week", TODAY), ("from this week", monday, monday + week))
+        self.assertEqual(when.span("photos from last week", TODAY), ("from last week", monday - week, monday))
         self.assertEqual(when.span("since last week", TODAY), ("since last week", monday - week, None))
-        self.assertEqual(when.span("since Monday", TODAY), ("since Monday", monday, None))  # a day, as before
+        self.assertEqual(when.span("since Monday", TODAY), ("since Monday", monday, None))  # a day
 
 
 if __name__ == "__main__":

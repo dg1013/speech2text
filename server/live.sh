@@ -3,7 +3,7 @@
 # chmod +x live.sh
 # Usage:  ./live.sh [preset] [--lang CODE] [--speaker NAME] [flags]
 #
-# Presets (for accents/ different needs):
+# Presets:
 # turbo      Whisper large-v3-turbo
 # fast       Whisper small.en (small for other languages)
 # max        Whisper large-v3
@@ -11,20 +11,13 @@
 # max-ct2    large-v3 the same way
 #            Both -ct2 presets need CUDA 12 cuBLAS and cuDNN in ~/.cache/s2t/cu12 (or S2T_CU12_DIR), which this
 #            environment lacks; when they are missing, live.sh prints the one pip command that installs them.
-# qwen3      Qwen3-ASR 1.7B through vLLM (was: accents); needs pip install vllm
+# qwen3      Qwen3-ASR 1.7B through vLLM (also called accents); needs pip install vllm
 # voxtral    Voxtral through transformers; needs pip install transformers
 #
 # --lang CODE   the language spoken: a Whisper code (en, hi, es, ...; all are listed in languages.yaml), or
 #               auto to detect it in each session from its first seconds of speech. Default en. When the
-#               language's profile in languages.yaml names a model, that model replaces the preset's, and
-#               a live_prompt there is passed too: --lang ml gets the Malayalam + English fine-tune and a
-#               Malayalam example sentence, because stock Whisper can't write Malayalam and the
-#               fine-tune translates it into English when streamed without the example. Live Malayalam
-#               is still rough (see languages.yaml); auto hears Malayalam as Tamil. One language per
-#               server; for sentences that mix languages, record and run, in the transcriber's folder
-#               beside this repo, python -m transcriber.offline REC --langs ml,en
-#               --lang ml works only on the author's computer: its fine-tune's weights aren't published (the
-#               transcriber's train/finetune_codeswitch.py rebuilds it).
+#               language has a profile, in languages.yaml or in a languages.local.yaml of your own, the model it
+#               names replaces the preset's, and its live_prompt is passed too. One language per server.
 #
 # --speaker NAME  adds adapters/NAME, a LoRA fine-tune for that voice; native presets only.
 #                 No voice adapter is published or in this repo, so it works only with one of your own there.
@@ -35,18 +28,17 @@
 # Example calls:
 #   ./live.sh                               # turbo, English
 #   ./live.sh --lang hi                     # turbo, Hindi
-#   ./live.sh --lang ml                     # Malayalam model
 #   ./live.sh max --lang auto               # large-v3, language detected in each session
 #   ./live.sh qwen3                         # accent robust model
 #   ./live.sh turbo --speaker alice         # turbo + adapters/alice
-#   ./live.sh turbo --static-init-prompt "DQN, cross-play, vimBot"  # bias jargon (what vocab.txt does)
+#   ./live.sh turbo --static-init-prompt "Kubernetes, Grafana, vimBot"  # bias jargon (what vocab.txt does)
 #   ./live.sh turbo --diarization          # turbo with speaker labels
 #
-# Env overrides: HOST (default 127.0.0.1: this computer only), PORT (default 8001; the tracker has 8000),
+# Env overrides: HOST (default 127.0.0.1: this computer only), PORT (default 8001),
 #                S2T_BIN (the Python environment's bin folder; scripts/env.sh finds one),
 #                WHISPER_BACKEND, S2T_OFFLINE, S2T_CU12_DIR
 #
-# Warmup only happened once with warmup.wav
+# The server warms its model up once, as it starts, with server/warmup.wav
 #
 
 set -eou pipefail
@@ -89,28 +81,27 @@ while [ $# -gt 0 ]; do
 done
 set -- "${FLAGS[@]}"
 case "$LANG_CODE" in
-  *,*) echo "[live.sh] live captions take one language or auto, not $LANG_CODE. For sentences that mix" \
-            "languages, record and run, in the transcriber's folder beside this repo:" \
-            "python -m transcriber.offline REC --langs $LANG_CODE" >&2
+  *,*) echo "[live.sh] live captions take one language or auto, not $LANG_CODE" >&2
        exit 1 ;;
 esac
-# the code must be one of Whisper's; the language's profile in languages.yaml may name its model and
-# an example prompt (one per line)
-LANG_PROFILE="$("$S2T_BIN/python" -I - "$HERE/../languages.yaml" "$LANG_CODE" <<'PY'
+# the code must be one of Whisper's; the language's profile, in languages.yaml with your languages.local.yaml on top, may
+# name its model and an example prompt (one per line)
+LANG_PROFILE="$("$S2T_BIN/python" -I - "$HERE/.." "$LANG_CODE" <<'PY'
 import os, sys, yaml
 from whisperlivekit.whisper.tokenizer import LANGUAGES
-config, code = sys.argv[1:3]
+folder, code = sys.argv[1:3]
 if code != "auto" and code not in LANGUAGES:
     sys.exit(f"[live.sh] unknown language {code!r}; use auto or one of: {' '.join(LANGUAGES)}")
-profile = ((yaml.safe_load(open(config, encoding="utf-8")) or {}).get("profiles") or {}).get(code) or {}
+profile = {}
+for name in ("languages.yaml", "languages.local.yaml"):
+    if os.path.exists(path := os.path.join(folder, name)):
+        profile.update(((yaml.safe_load(open(path, encoding="utf-8")) or {}).get("profiles") or {}).get(code) or {})
 print(os.path.expanduser(profile.get("model") or ""))
 print(" ".join(str(profile.get("live_prompt") or "").split()))
 PY
 )"
 LANG_MODEL="$(sed -n 1p <<< "$LANG_PROFILE")"
 LANG_PROMPT="$(sed -n 2p <<< "$LANG_PROFILE")"
-
-OS="$(uname -s)"
 
 # native PyTorch Whisper: faster-whisper needs CUDA 12 libraries this env doesn't have, and only the
 # native backend loads fine-tuned checkpoints (--model-path, --lora-path)
@@ -129,7 +120,7 @@ case "$PRESET" in
   max)     MODEL=large-v3; ARGS=(--backend "$WHISPER_BACKEND" --model "$MODEL") ;;
   turbo-ct2) WHISPER_BACKEND=faster-whisper; MODEL=large-v3-turbo; ARGS=(--backend faster-whisper --model "$MODEL") ;;
   max-ct2)   WHISPER_BACKEND=faster-whisper; MODEL=large-v3; ARGS=(--backend faster-whisper --model "$MODEL") ;;
-  qwen3|accents)  # qwen3-vllm-metal, the old accents backend, runs only on Apple Silicon
+  qwen3|accents)  # the backend qwen3-vllm: qwen3-vllm-metal runs only on Apple Silicon
            need vllm "the qwen3 preset"
            ARGS=(--backend qwen3-vllm --vllm-model Qwen/Qwen3-ASR-1.7B) ;;
   voxtral) need transformers "the voxtral preset"
@@ -141,7 +132,7 @@ esac
 
 if [ -n "$LANG_MODEL" ]; then
   if [ ! -s "$LANG_MODEL" ]; then
-    echo "[live.sh] $LANG_MODEL, the model languages.yaml names for $LANG_CODE, is missing" >&2
+    echo "[live.sh] $LANG_MODEL, the model the profile of $LANG_CODE names, is missing" >&2
     exit 1
   fi
   MODEL=""
@@ -153,7 +144,7 @@ fi
 # the native backend downloads a missing model from OpenAI's servers, which the offline switches above don't stop.
 # faster-whisper presets load it too: SimulStreaming runs only the encoder in CTranslate2, the decoder in PyTorch.
 if [ -n "$MODEL" ] && [ "${S2T_OFFLINE:-1}" = "1" ] && [ ! -s "$HOME/.cache/whisper/$MODEL.pt" ]; then
-  echo "[live.sh] $MODEL isn't on this computer; download it once by running with S2T_OFFLINE=0" >&2
+  echo "[live.sh] $MODEL isn't on this computer; download it once with scripts/get_models.sh, or by running with S2T_OFFLINE=0" >&2
   exit 1
 fi
 
@@ -203,13 +194,13 @@ esac
 
 # A new transcript line after a 1.5 s pause instead of WhisperLiveKit's 5 s. It changes only how the text is split,
 # not what is heard: the scribe saves a line once the next one starts, so this saves speech a sentence or two at
-# a time, with its own time, and keeps lines under the 30 s that fine-tuning clips allow
+# a time, with its own time
 case " $* " in
   *" --pause-segmentation-seconds "*) ;;
   *) ARGS+=(--pause-segmentation-seconds 1.5) ;;
 esac
 
-# WhisperLiveKit warms the model at startup with by using the local warmup.wav clip instead of downloading it online.
+# WhisperLiveKit warms the model up as it starts: from the local warmup.wav, so it downloads no clip of its own.
 # Without it the first MLX inference kills the server with "There is no Stream(gpu, 1) in current thread".
 case " $* " in
   *" --warmup-file "*) ;;                                  # local clip instead of online

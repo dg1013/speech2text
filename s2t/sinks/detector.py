@@ -1,13 +1,14 @@
-"""The AI-text detector (a local FastAPI backend; detector: dir: in local.yaml) for "computer, check the file for
-AI": a file goes up as a document (POST /v1/uploads: text, Markdown, CSV, RTF, DOCX, text PDF,
-20 MiB at most), text as a scan (POST /v1/scans: 50 words at least); the scan is polled until it completes, and
-the verdict is read from its result: a score from 0 to 1 and the label the workspace's thresholds give it
-("human" below the lower one, "ai" at or above the upper one, "ai_assisted" between). Which parts of the text are
-which: the model (EditLens) scores chunks of about 1000 tokens, so the text is cut into passages of about 100
-words that are scored one by one, as a batch (POST /v1/batches, then GET /v1/batches/{id}), and moved to the
-detector's trash afterwards, so its history keeps one scan per check. The report (s2t/sinks/ai_report.py) marks
-each passage; the detector's own Python draws it, since its environment has reportlab. If that fails, the report
-is the detector's own (GET /v1/reports/{id}?format=pdf), which has the whole text's score only.
+"""The AI-text detector for "computer, check the file for AI": Open Text Detector, someone else's project
+(https://opentextdetector.com, Apache-2.0), whose FastAPI backend runs on this computer (detector: dir: in
+local.yaml). A file goes up as a document (POST /v1/uploads: text, Markdown, CSV, RTF, DOCX, text PDF, 20 MiB at
+most), text as a scan (POST /v1/scans: 50 words at least); the scan is polled until it completes, and the verdict is
+read from its result: a score from 0 to 1 and the label the workspace's thresholds give it ("human" below the lower
+one, "ai" at or above the upper one, "ai_assisted" between). Which parts of the text are which: the model (EditLens)
+scores chunks of about 1000 tokens, so the text is cut into passages of about 100 words that are scored one by one, as
+a batch (POST /v1/batches, then GET /v1/batches/{id}), and moved to the detector's trash afterwards, so its history
+keeps one scan per check. The report (s2t/sinks/ai_report.py) marks each passage; the detector's own Python draws it,
+since its environment has reportlab. If that fails, the report is the detector's own (GET
+/v1/reports/{id}?format=pdf), which has the whole text's score only.
 
 The API takes 120 requests a minute for a key: polling is a request a second or two, the trash one a second, and
 a "too many requests" answer is waited out.

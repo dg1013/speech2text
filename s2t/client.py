@@ -17,13 +17,12 @@ Whisper's timestamp tokens sometimes leak into the server's text (<|29.90|>, nea
 they are removed here. When the stream ends, the server's last decode can invent a word in the silence ("And",
 "This"), always shorter than any spoken word; segments that short are dropped at the end.
 
-A line also settles: when the speaker has been quiet for `settle` seconds after it and nothing is still being
-decided, on_settled gets it, once, as a segment, and again after each of WAITS times that, marked "wait". With settle
-at least the server's pause for starting a new line (server/live.sh: 1.5 s), a settled line won't grow any more,
-so commands and dictation can act on it a whole sentence before it turns final, which needs the next line to
-start. The server writes a pause as a silence line
-only once speech resumes, so a pause still going on shows in its processing lag instead: with everything it has
-processed committed and nothing being decided, the lag is audio it had no speech in.
+A line also settles: when the speaker has been quiet for `settle` seconds after it and nothing is still being decided,
+on_settled gets it, once, as a segment, and again after each of WAITS times that, marked "wait". With settle at least
+the server's pause for starting a new line (server/live.sh: 1.5 s), a settled line won't grow any more, so commands
+and dictation can act on it a whole sentence before it turns final, which needs the next line to start. The server
+writes a pause as a silence line only once speech resumes, so a pause still going on shows in its processing lag
+instead: with everything it has processed committed and nothing being decided, the lag is audio it had no speech in.
 
 end_line() (the scribe's Enter) doesn't wait for the pause: the newest line turns final at once, as the screen
 shows it with the words still being decided, and whatever the server adds to that line afterwards comes as a line

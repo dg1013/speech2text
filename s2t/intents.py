@@ -4,20 +4,20 @@ intents.yaml gives each command (an application and an action) example sentences
 with a small sentence-embedding model (all-MiniLM-L6-v2, 384 numbers, run on the CPU), and what you say after
 "computer" is compared with them all: the nearest example's intent wins when its score is high enough. The
 vectors are kept in a NumPy matrix, cached in ~/.cache/s2t/intents.npz (rebuilt when the examples or the model
-change); sqlite-vec can take the matrix's place later without changing anything above `Index`.
+change).
 
 Scores (cosine, 0..1): at RUN or more, and MARGIN above the runner-up intent, the command runs; between ASK and
 RUN the scribe asks "Did you mean ...?"; below, it is no command, and vimBot's model may be asked (s2t/guess.py).
 Confirmed matches you agree to save (the scribe asks), and spoken corrections, are added to intents.local.yaml, read
-along with intents.yaml. `python -m s2t.intents test "phrase"` shows the nearest
-intents with their scores; `eval` runs tests/intents_eval.yaml, the development set the thresholds were tuned on, and
-`eval --set heldout` tests/intents_heldout.yaml, phrases never used for tuning; either exits 1 when it misses its
-targets (TARGET of the positives right, no negative run) and 2 when the model can't load. Neither reads the phrases
-learned on this computer. `add "phrase" intent` teaches by hand.
+along with intents.yaml. `python -m s2t.intents test "phrase"` shows the nearest intents with their scores; `eval`
+runs tests/intents_eval.yaml, the development set the thresholds were tuned on, and `eval --set heldout`
+tests/intents_heldout.yaml, phrases never used for tuning; either exits 1 when it misses its targets (TARGET of the
+positives right, no negative run) and 2 when the model can't load. Neither reads the phrases learned on this computer.
+`add "phrase" intent` teaches by hand.
 
-The intents of a tool of the author's own that isn't set up on this computer (s2t/commands.py, OWN_TOOLS) stay in the
-index, so every phrase scores as it would on the author's computer, but they are never named or offered
-(Intents.unset): match() reads among all of them, and its caller makes such a reading no command.
+The intents of a tool that isn't set up on this computer (s2t/commands.py, OWN_TOOLS) stay in the index, so every
+phrase scores as it would on the author's computer, but they are never named or offered (Intents.unset): match() reads
+among all of them, and its caller makes such a reading no command.
 
 The model loads in a thread (about 2 s and 300 MB), so the scribe doesn't wait for it: until it is ready, the
 regular expressions alone decide. Loading never goes online: the model is read from the Hugging Face cache.
@@ -61,7 +61,7 @@ def span(phrase, spec):
     place (places:, "in vim") ends the command's words there too, a connector right after it included ("into vim
     and ..."). Else, with before:, it is the words between the first and a phrase that leads up to an anchor
     ("select {text} as the file", "make {text} the current file"); else, with direct: true, the words after the last
-    anchor, less the skip: words right after it ("one question was {text}")."""
+    anchor, less the skip: words right after it (with skip: [is], "the next errand is {text}")."""
     words = phrase.split()
     lower = [w.lower() for w in words]
     if not spec or not words:
@@ -137,7 +137,7 @@ def as_written(phrase, as_said, first, end):
 
 
 class Index:
-    """The example vectors and the search over them: a NumPy matrix for now."""
+    """The example vectors, a NumPy matrix, and the search over them."""
 
     def __init__(self, vectors, rows):
         self.vectors = vectors  # one unit vector per example, in rows' order
@@ -355,7 +355,7 @@ class Result:
     def met(self):
         return self.right >= TARGET * self.positives and self.ran == 0
 
-    def __iter__(self):  # as evaluate() returned it before: (right, positives, ran, asked), for callers that unpack it
+    def __iter__(self):  # (right, positives, ran, asked), for callers that unpack it
         return iter((self.right, self.positives, self.ran, self.asked))
 
     def __getitem__(self, i):

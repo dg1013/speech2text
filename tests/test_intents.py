@@ -31,14 +31,14 @@ class NormalizeTest(unittest.TestCase):
 
     def test_the_argument_after_a_connector_or_the_anchor(self):
         spec = {"anchors": ["clipboard", "vim", "vimbot"], "after": ["to", "and", "so that"]}
-        self.assertEqual(argument("use vim on the last copied item from the clipboard to make it lowercase", spec),
+        self.assertEqual(argument("run vim on my newest copied line from the clipboard to make it lowercase", spec),
                          "make it lowercase")
         self.assertEqual(argument("vimbot, edit the clipboard and sort the lines", spec), "sort the lines")
         self.assertEqual(argument("load the copied text into vim so that I can fix it", spec), "I can fix it")
         self.assertEqual(argument("open the clipboard in vim", spec), "")
         direct = {"anchors": ["task"], "after": ["to"], "direct": True}
         self.assertEqual(argument("tracker task, email the office", direct), "email the office")
-        self.assertEqual(argument("add a task to update my resume", direct), "update my resume")
+        self.assertEqual(argument("add a task to water the plants", direct), "water the plants")
 
     def test_a_place_the_words_before_an_anchor_and_words_skipped(self):
         vim = {"anchors": ["clipboard", "copied", "vim"], "after": ["to", "and", "so that"], "places": ["in vim", "into vim"]}
@@ -49,8 +49,8 @@ class NormalizeTest(unittest.TestCase):
         self.assertEqual(argument("select the quarterly report as the file", files), "the quarterly report")
         self.assertEqual(argument("make Q3-plan.docx the current file", files), "Q3-plan.docx")
         self.assertEqual(argument("use the file budget", files), "budget")
-        question = {"anchors": ["question"], "after": [":"], "direct": True, "skip": ["was"]}
-        self.assertEqual(argument("one question was why this company", question), "why this company")
+        errand = {"anchors": ["errand"], "after": [":"], "direct": True, "skip": ["is"]}
+        self.assertEqual(argument("the next errand is post the parcel", errand), "post the parcel")
 
     def test_the_words_come_back_as_written(self):
         task = {"anchors": ["task"], "after": ["to"], "direct": True}

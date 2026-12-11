@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 KINDS = (".txt", ".md", ".markdown", ".csv", ".rtf", ".docx", ".pdf")
 REPORT_SUFFIX = ".ai-check.pdf"  # an AI check's report, saved beside the file checked: never a file to choose (else
-# "the most recently downloaded document", said while a check runs, would check that check's report)
+# a check of the newest download, asked for while another runs, would check that one's report)
 FOLDER_WORDS = {"download": "download", "downloaded": "download", "downloads": "download", "document": "document",
                 "documents": "document", "note": "note", "notes": "note", "edit": "edit", "edited": "edit",
                 "edits": "edit", "vim": "edit"}  # what a folder is called in speech -> letters in its name
@@ -48,8 +48,8 @@ def near(word, names):
 
 
 def in_folder(spoken):
-    """(the words less a folder they name, that folder's key): "AI resume 6. From download folder." -> ("ai resume
-    6", "download"); (the words, None) when they name none."""
+    """(the words less a folder they name, that folder's key): "Budget sheet 3. In my downloads folder." -> ("budget
+    sheet 3", "download"); (the words, None) when they name none."""
     t = " ".join(re.sub(r"[^\w\s]+", " ", spoken.lower()).split())
     if not (m := IN_FOLDER.search(t)):
         return spoken, None

@@ -2,16 +2,16 @@
 each time it hears "computer".
 
 The live server sometimes loses the first word after a long pause, "computer" included: the wake word gone or other
-words written for it. The spotter, sherpa-onnx's English keyword model (a 3.3M-parameter zipformer trained on
-GigaSpeech, Apache-2.0), listens to the same audio for "computer" alone.
-The scribe marks a line whose start it heard "computer" at (seg["wake"]), and the dispatcher puts the wake word back
-when the server's words lack it and that makes a command (Grammar.woken): a command still needs "computer", which is
-only heard better.
+words written for it. The spotter, sherpa-onnx's English keyword model (a 3.3M-parameter zipformer, Apache-2.0 by its
+author; its training data, GigaSpeech, has terms of its own), listens to the same audio for "computer" alone. The
+scribe marks a line whose start it heard "computer" at (seg["wake"]), and the dispatcher puts the wake word back when
+the server's words lack it and that makes a command (Grammar.woken): a command still needs "computer", which is only
+heard better.
 
 It runs on the CPU, about 1 % of one core, and needs nothing beyond this computer: sherpa-onnx 1.13.8 bundles its own
 ONNX Runtime, built without network code (no telemetry, unlike the pip onnxruntime, s2t/config.py), which
-scripts/offline_check.sh confirms. The model was a one-time download into MODEL, its checksums (SHA256SUMS) and
-source (SOURCE.txt) beside it; without it, or without sherpa-onnx, the spotter is off and the scribe works as before.
+scripts/offline_check.sh confirms. The model is a one-time download into MODEL (scripts/get_models.sh, which checks it
+against its SHA-256); without it, or without sherpa-onnx, the spotter is off and the scribe works without one.
 """
 import asyncio
 import os

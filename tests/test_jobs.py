@@ -96,7 +96,7 @@ class MessageTest(Flow):
         self.assertEqual(self.jobs.messages[0], (9, "inbound", "email", "They want the slides"))
         self.assertEqual(self.jobs.more[0][1]["body"], "Hi,\n\nCould you send the slides?\n\nJane")
         self.assertEqual((self.jobs.messages[1][1], self.jobs.more[1][1]["kind"]), ("outbound", "thank_you"))
-        self.assertEqual(self.take_back(), "the email logged to Frostline, AI Engineer")
+        self.assertEqual(self.take_back(), "the email logged to Frostline, Research Grant")
         self.assertEqual(self.jobs.deleted, [("message", 202)])
 
     def test_someone_the_tracker_lacks_stays_in_the_notes(self):
@@ -112,7 +112,7 @@ class FallbackTest(Flow):
         async def choose(question, options, timeout=60):
             return None  # no company picked for "Frostlime"
         self.d.choose = choose
-        self.d.windows = self.windows = Clipboard("Dear Jordan, thanks for your time today ...")
+        self.d.windows = self.windows = Clipboard("Dear Jordan, here are the slides ...")
         self.run_with_worker([lambda: self.say(5, " Computer, log the copied email from Frostlime: they want slides.")])
         self.assertEqual(self.windows.copied, [])
         self.assertTrue(self.noted("what you copied is still on the clipboard"))

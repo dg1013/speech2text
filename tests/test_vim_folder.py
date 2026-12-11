@@ -6,7 +6,7 @@ from unittest import mock
 
 from s2t.commands import EXAMPLE, load
 from s2t.dispatch import Dispatcher
-from s2t.sinks import vim_folder
+from s2t.sinks import vim, vim_folder
 from s2t.sinks.vim_folder import VimFolder, check
 from test_commands import FakeScribe, FakeWindows
 
@@ -110,18 +110,33 @@ class InstructionTest(unittest.TestCase):
         self.assertEqual(instruction("make it lowercase"), "make it lowercase")
 
 
+class ModelServerTest(unittest.TestCase):
+    def test_its_script_is_told_where_vimbot_is(self):
+        told = {}
+
+        async def program(*argv, **kwargs):
+            told.update(kwargs["env"])
+            raise FileNotFoundError(argv[0])
+        with tempfile.TemporaryDirectory() as logs, mock.patch.object(vim, "LOGS", logs), \
+                mock.patch.object(vim, "MODEL_LOG", os.path.join(logs, "model.log")), \
+                mock.patch.object(asyncio, "create_subprocess_exec", program):
+            with self.assertRaises(FileNotFoundError):
+                asyncio.run(vim.VimBot({"dir": "/srv/vimbot"}).start_model(lambda text: None))
+        self.assertEqual(told["VIMBOT_DIR"], "/srv/vimbot")
+
+
 class BesideTest(unittest.TestCase):
-    WORK = (0, 0, 2560, 1392)  # the screen's work area
+    WORK = (0, 0, 1920, 1040)  # the screen's work area
 
     def test_to_the_right_of_the_scribe_window_when_there_is_room(self):
         # a 1200 x 800 window at (100, 100) showing 120 columns and 40 rows: cells of 10 x 20 pixels
-        self.assertEqual(vim_folder.beside((100, 100, 1300, 900), self.WORK, 120, 40), (1308, 100, 120, 40))
+        self.assertEqual(vim_folder.beside((100, 100, 1300, 900), self.WORK, 120, 40), (1308, 100, 61, 40))
 
     def test_below_it_when_the_right_is_full(self):
-        self.assertEqual(vim_folder.beside((0, 0, 2560, 700), self.WORK, 256, 35), (0, 708, 256, 34))
+        self.assertEqual(vim_folder.beside((0, 0, 1920, 700), self.WORK, 192, 35), (0, 708, 192, 16))
 
     def test_nowhere_when_the_window_fills_the_screen(self):
-        self.assertIsNone(vim_folder.beside((0, 0, 2560, 1392), self.WORK, 256, 60))
+        self.assertIsNone(vim_folder.beside((0, 0, 1920, 1040), self.WORK, 192, 52))
 
     def test_the_terminal_command_places_the_window(self):
         with mock.patch.object(vim_folder.shutil, "which", lambda name: "C:/wt.exe"):

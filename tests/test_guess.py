@@ -116,7 +116,7 @@ class FakeGuess:
 
     async def pick(self, phrase, intents):
         self.asked.append(phrase)
-        return {"name": self.name, "seconds": 0.4, "model": "stand-in", "offered": 61,
+        return {"name": self.name, "seconds": 0.4, "model": "stand-in", "offered": 28,
                 "nearest": [["windows/type", 0.5]], "prompt": f'... "{phrase}" ...',
                 "answer": json.dumps({"command": self.name or "none"})}
 
@@ -346,14 +346,14 @@ class TraceTest(unittest.TestCase):
         path = os.path.join(tempfile.mkdtemp(), "guesses.jsonl")
         write({"t": "2026-11-21T20:00:00", "session": "2026-11-21/195900", "at": 10.0, "words": "keep that handy",
                "nearest": [["windows/copy_last", 0.59], ["windows/type", 0.57]], "asked": True, "model": "qwen3.5-4b",
-               "seconds": 0.9, "offered": 61, "pick": "windows/copy_last", "label": "copy that",
+               "seconds": 0.9, "offered": 28, "pick": "windows/copy_last", "label": "copy that",
                "run": "yes", "ran": True, "outcome": "done", "save": "yes", "saved": True}, path)
         write({"t": "2026-11-21T20:01:00", "words": "hello", "nearest": [], "asked": False,
                "why": "vimBot's model isn't running, so it wasn't asked"}, path)
         text = describe(read(path)[0])
         self.assertIn('2026-11-21 20:00:00  "keep that handy"  (recording 2026-11-21/195900, at 10.0 s)', text)
         self.assertIn("nearest by meaning: windows/copy_last 0.59, windows/type 0.57", text)
-        self.assertIn('vimBot\'s model (qwen3.5-4b, 0.9 s, of 61 commands): windows/copy_last "copy that"', text)
+        self.assertIn('vimBot\'s model (qwen3.5-4b, 0.9 s, of 28 commands): windows/copy_last "copy that"', text)
         self.assertIn("run? yes; ran: done; save? yes -> saved", text)
         self.assertIn("not asked: vimBot's model isn't running", describe(read(path)[1]))
         out = io.StringIO()
@@ -365,7 +365,7 @@ class TraceTest(unittest.TestCase):
     def test_a_correction_said_afterwards_is_read_back_into_its_entry(self):
         path = os.path.join(tempfile.mkdtemp(), "guesses.jsonl")
         write({"id": "a1", "t": "2026-11-21T20:00:00", "words": "keep that handy", "asked": True, "model": "qwen3.5-4b",
-               "seconds": 0.9, "offered": 61, "pick": "notebook/list", "label": "list my notes", "run": "no"}, path)
+               "seconds": 0.9, "offered": 28, "pick": "notebook/list", "label": "list my notes", "run": "no"}, path)
         write({"id": "b2", "t": "2026-11-21T20:01:00", "words": "wibble", "asked": False, "why": "off"}, path)
         write({"of": "a1", "corrected": {"t": "2026-11-21T20:00:20", "said": "I meant copy that",
                                          "named": "copy that", "intent": "windows/copy_last",

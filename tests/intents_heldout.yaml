@@ -4,9 +4,10 @@
 # another development set. tests/intents_eval.yaml is the development set the thresholds were tuned on.
 #
 # Only the commands that work in a fresh checkout are here (the scribe, typing into Windows, the notebook, files):
-# none of the author's own tools. Like the development set, the positives are phrases the rules in actions.yaml don't
-# take, so only the matcher by meaning sees them, and none is an example of intents.yaml (tests/test_eval_cli.py
-# checks both). The negatives are ordinary sentences, as if said after "computer". Everything here is made up.
+# none that needs a program this repo doesn't include. Like the development set, the positives are phrases the rules in
+# actions.yaml don't take, so only the matcher by meaning sees them, and none is an example of intents.yaml
+# (tests/test_eval_cli.py checks both). The negatives are ordinary sentences, as if said after "computer". Everything
+# here is made up.
 positives:
   - {say: "you can stop listening now", intent: scribe/stop}
   - {say: "end this recording session", intent: scribe/stop}

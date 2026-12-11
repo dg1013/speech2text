@@ -79,7 +79,7 @@ class MissedTest(unittest.TestCase):
         for line in (" I fixed my computer. It works now.", " Computer, copy that.", " The computer.",
                      " Okay computer. Computer, copy that.",
                      " Okay computer. Log a call with Acme.",  # "okay" or "hey" before it: it opens the sentence
-                     " Computer, tracker task: send the team a note about the start date and ask which forms "
+                     " Computer, tracker task: send the team a note about the picnic date and ask which salads "
                      "they still need from me please."):
             self.assertEqual(RULES.missed(line), [], line)
 

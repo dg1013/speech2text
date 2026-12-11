@@ -13,7 +13,7 @@ anything long or beyond ASCII by pasting, which borrows the clipboard for a mome
 clipboard history, and puts back what the clipboard held before, in every format it held (text, formatting, an image,
 copied files), unless something else was copied in the meantime, which then stays. Windows running as administrator
 can't be typed into. With S2T_TYPE_ONLY_INTO set, nothing is typed unless the focused window's title contains that text
-(the tests use it).
+(for trying it out without typing into the wrong window).
 """
 import asyncio
 import base64

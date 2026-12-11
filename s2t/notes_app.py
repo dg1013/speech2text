@@ -1,7 +1,6 @@
 """Your notes in a browser: the notebook's named notes and journal pages (s2t/sinks/notebook.py), each recording's
-note (notes/<date>/<time>/note.md, s2t/notes.py) and the transcripts of audio files (the transcriber's notes/offline/,
-written by its transcriber/offline.py; the transcriber is a repo of its own, beside this one, and notebook:
-transcripts: names another folder), on a page served on this computer only (127.0.0.1).
+note (notes/<date>/<time>/note.md, s2t/notes.py) and, when notebook: transcripts: names a folder, the transcripts of
+audio files in it (<name>.md, there or one folder down), on a page served on this computer only (127.0.0.1).
 
     python -m s2t.notes_app          its page in the browser, brought forward if it is open already; when its server
                                      isn't running, it is served from here (until it stops by itself)
@@ -38,7 +37,6 @@ from s2t.config import with_local
 from s2t.sinks.http import local_opener
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TRANSCRIPTS = os.path.join(os.path.dirname(ROOT), "transcriber", "notes", "offline")  # the transcriber's
 WEB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")  # the page: notes.html, .css, .js
 APP = "s2t notes"  # the end of each page's title, by which s2t/pages.py finds an open page
 NAME = "the notes page"  # in s2t/launch.py's progress lines
@@ -91,11 +89,11 @@ def mark(text, words):
 class Store:
     """The notes on disk, looked at afresh on every request; what is read from a file is kept until it changes."""
 
-    def __init__(self, folder, recordings, transcripts):
+    def __init__(self, folder, recordings, transcripts=None):
         self.folder = os.path.expanduser(folder)  # the notebook's named notes, and journal/
         self.journal = os.path.join(self.folder, "journal")
         self.recordings = os.path.expanduser(recordings)  # the scribe's <date>/<time>/note.md
-        self.offline = os.path.expanduser(transcripts)  # the transcriber's <name>.md, and english/
+        self.offline = os.path.expanduser(transcripts) if transcripts else None  # <name>.md, there or one folder down
         self._read = {}  # path -> ((mtime, size), its text)
         self._md = markdown()
 
@@ -118,9 +116,11 @@ class Store:
                     note = os.path.join(self.recordings, day, session, "note.md")
                     if SESSION.fullmatch(session) and os.path.isfile(note):
                         yield "recording", f"{day}/{session}", note, self.recordings
+        if not self.offline:  # no folder of transcripts is set
+            return
         for path in self._files(self.offline):
             yield "transcript", os.path.basename(path)[:-3], path, self.offline
-        for sub in self._dirs(self.offline):  # e.g. offline/english/
+        for sub in self._dirs(self.offline):
             for path in self._files(os.path.join(self.offline, sub)):
                 yield "transcript", f"{sub}/{os.path.basename(path)[:-3]}", path, self.offline
 
@@ -149,7 +149,7 @@ class Store:
             base, path = self.folder, os.path.join(self.journal, id_ + ".md")  # journal/ is the notebook's
         elif kind == "recording" and re.fullmatch(rf"{DAY.pattern}/{SESSION.pattern}", id_):
             base, path = self.recordings, os.path.join(self.recordings, id_, "note.md")
-        elif kind == "transcript" and relative(id_, 2):
+        elif kind == "transcript" and self.offline and relative(id_, 2):
             base, path = self.offline, os.path.join(self.offline, id_ + ".md")
         else:
             return None
@@ -232,10 +232,12 @@ class Store:
         return h.hexdigest()
 
     def folders(self):
+        """Where each kind of note is; a kind without a folder (transcripts, unless one is set) is left out, and so it
+        is on the page."""
         home = os.path.expanduser("~")
         tilde = lambda p: "~" + p[len(home):] if p.startswith(home + os.sep) else p  # noqa: E731
-        return {"notebook": tilde(self.folder), "journal": tilde(self.journal), "recording": tilde(self.recordings),
-                "transcript": tilde(self.offline)}
+        kinds = {"notebook": self.folder, "journal": self.journal, "recording": self.recordings, "transcript": self.offline}
+        return {kind: tilde(folder) for kind, folder in kinds.items() if folder}
 
 
 class State:
@@ -362,7 +364,7 @@ class NotesApp:
         self.port = int(conf.get("port") or PORT)
         self.folder = conf.get("folder") or "~/notes"
         self.recordings = recordings or os.path.join(ROOT, "notes")
-        self.transcripts = conf.get("transcripts") or TRANSCRIPTS
+        self.transcripts = conf.get("transcripts") or ""  # a folder of transcripts to list too; "": none
         self.browser = conf.get("browser")  # [program, arguments...] to open it with, {url} the address; else the
         # default browser
         self.url = f"http://localhost:{self.port}"  # as the browser on Windows reaches it
@@ -447,8 +449,7 @@ def main(argv=None):
     ap.add_argument("--port", type=int, help=f"its port on 127.0.0.1 (notebook: port:, else {PORT})")
     ap.add_argument("--folder", help="the notebook's folder (notebook: folder:, else ~/notes)")
     ap.add_argument("--recordings", default=os.path.join(ROOT, "notes"), help="the scribe's notes folder (--notes)")
-    ap.add_argument("--transcripts", help="the transcripts' folder (notebook: transcripts:, else the transcriber's "
-                                         "notes/offline beside this repo)")
+    ap.add_argument("--transcripts", help="a folder of transcripts to list too (notebook: transcripts:, else none)")
     ap.add_argument("--stop-after", type=float, default=STOP_AFTER, help="seconds unused before it stops")
     args = ap.parse_args(argv)
     conf = settings(args.actions)

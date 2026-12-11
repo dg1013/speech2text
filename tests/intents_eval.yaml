@@ -23,7 +23,7 @@ positives:
   - {say: "put a to-do in the tracker to renew the licence", intent: tracker/task, text: "renew the licence"}
   - {say: "record a call with Frostline about the schedule", intent: tracker/message, text: "Frostline about the schedule"}
   - {say: "record a call with the Frostline account manager", intent: tracker/message, text: "the Frostline account manager"}
-  - {say: "note a phone call from Frostline, they need references", intent: tracker/message, text: "Frostline, they need references"}
+  - {say: "note a phone call from Frostline, they need receipts", intent: tracker/message, text: "Frostline, they need receipts"}
   - {say: "could I look at my applications", intent: tracker/open}
   - {say: "show me where my applications stand", intent: tracker/open}
   - {say: "I'd like to see the tracker", intent: tracker/open}
@@ -75,9 +75,6 @@ positives:
   - {say: "I'd like to pick a file and check it for AI content", intent: detector/file}
   - {say: "was the copied text written by AI", intent: detector/clipboard}
   - {say: "run the AI check on the transcript", intent: detector/transcript}
-  - {say: "is my resume a good fit for the data analyst role", intent: review/resume}
-  - {say: "how does my CV compare with the Acme posting", intent: review/resume}
-  - {say: "how well does my resume match the Frostline posting", intent: review/resume}
 
 negatives:
   - copy the full note  # the recording isn't a note: it may ask, never run
@@ -87,8 +84,8 @@ negatives:
   - My contact details changed in March.
   - The talk with the director aired last night.
   - The new shoes are a good fit.
-  - His resume listed three languages.
-  - The posting about the concert went up yesterday.
+  - His passport listed three countries.
+  - The poster about the concert went up yesterday.
   - Try the new soup recipe this weekend.
   - The meeting moved to Friday morning.
   - I like my computer, but the fan is noisy.
@@ -143,4 +140,4 @@ negatives:
   - Please have a look at the attached photos.
   - That is all I recall from the lesson.
   - The bridge over the bay was closed for repairs.
-  - My MacBook screen has a scratch.
+  - My laptop screen has a scratch.

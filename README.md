@@ -6,6 +6,16 @@ and the scribe acts on it instead: a line in a named note or today's journal, wo
 file chosen. Nothing leaves the computer: the servers listen on 127.0.0.1, and the models run offline once
 downloaded.
 
+It is for anyone who works on Windows with WSL2 and wants notes and spoken commands without sending their voice to a
+service. Two things said to it, and what each left behind:
+
+| You say | You get |
+|---|---|
+| "Here is the plan for today. Finish the slides and send them to the team by Friday." | a paragraph in the recording's note, with its time: `**00:00:00** Here is the plan for today. Finish the slides and send them to the team by Friday.` |
+| "Computer, add eggs and coffee to the shopping list." | a line in the note "Shopping list": `- 23:04 Eggs and coffee` |
+
+After the [setup](#quickstart), one command plays those two sentences through all of it, with no microphone.
+
 | If you have | Start with |
 |---|---|
 | one minute | [At a glance](#at-a-glance) and [What it does, in one recording](#what-it-does-in-one-recording) |
@@ -17,8 +27,8 @@ A line that starts with ▸ opens when clicked: the page is short as it stands, 
 
 ## At a glance
 
-- **What it is.** Live captions, timestamped notes and spoken commands for a desktop computer: about 9,800 lines of
-  Python, and 6,700 more of tests.
+- **What it is.** Live captions, timestamped notes and spoken commands for a desktop computer: about 9,600 lines of
+  Python, and 6,600 more of tests.
 - **How a command is read.** Fixed rules first (regular expressions), then sentence embeddings for wordings the
   rules miss, then a check of the reading against what exists, such as a note by that name. A reading the scribe is
   unsure of asks "Did you mean ...?" before anything runs.
@@ -28,7 +38,7 @@ A line that starts with ▸ opens when clicked: the page is short as it stands, 
 - **Who may give orders.** Only the person at the microphone. Audio played from a file is shown and not obeyed, a
   clip that comes with the repo is played only if it is the file that was reviewed, and a web page can't reach the
   servers.
-- **What is measured.** 96 of 96 regression commands are read right, and none of 21 lines of ordinary speech runs a
+- **What is measured.** 89 of 89 regression commands are read right, and none of 21 lines of ordinary speech runs a
   command. The matcher by meaning finds 92% of the phrases it was tuned on and 62% of a held-out set; both numbers
   are [below](#how-well-it-works), with what they mean.
 - **How it is tested.** About 480 unit tests that need no GPU, microphone or Windows and run in about a minute. CI
@@ -175,7 +185,7 @@ For a command that first word is "computer", so the command is heard as ordinary
   without "computer", in case the word was lost.
 - On a recording's first line, a few commands that can't be mistaken for speech count without the wake word
   (`bare: true` in `actions.yaml`), since it may have been said before the microphone was live.
-- Without its model, or without sherpa-onnx, the spotter is off and the scribe works as before.
+- Without its model, or without sherpa-onnx, the spotter is off and the scribe works without one.
 
 **The cost.** One more model to download (about 20 MB) and one more thing listening.
 
@@ -286,8 +296,8 @@ usage reports without being asked.
   maker. They are turned off before the library is first imported, and the wake-word spotter is pinned to a version
   whose bundled runtime has no network code at all.
 
-**The cost.** A model can't be fetched by accident, so a new one needs a deliberate download. And one command on the
-author's computer is an exception by choice: the resume review opens Claude Code, which runs in the cloud.
+**The cost.** A model can't be fetched by accident, so a new one needs a deliberate download. And it covers what is in
+this repo: a command you add yourself can start a program that uses the network.
 
 **Where.** [`s2t/config.py`](s2t/config.py), [`s2t/sinks/http.py`](s2t/sinks/http.py),
 [`scripts/get_models.sh`](scripts/get_models.sh), [`scripts/offline_check.sh`](scripts/offline_check.sh).
@@ -461,9 +471,9 @@ command, on lines as Whisper writes them.
 
 | What is checked | Result |
 |---|---|
-| Commands read right, on a regression set of 96 lines | 96 of 96 |
+| Commands read right, on a regression set of 89 lines | 89 of 89 |
 | Lines of ordinary speech that run a command, of 21 | 0 |
-| The matcher by meaning, on the 76 phrases its thresholds were tuned on | 70 find their command (92%) |
+| The matcher by meaning, on the 73 phrases its thresholds were tuned on | 67 find their command (92%) |
 | The matcher by meaning, on 39 held-out phrases written after the tuning | 24 find their command (62%) |
 | Ordinary sentences the matcher by meaning would run as a command, of 94 | 0; it would ask about 8 |
 
@@ -480,8 +490,8 @@ numbers for the model apply.
 
 | Set | File | What is in it | What it is for |
 |---|---|---|---|
-| Regression | [`tests/commands_eval.yaml`](tests/commands_eval.yaml) | 96 lines that must make a given command and 21 that must stay speech, in the shapes the live server gives them: sentences broken where a speaker pauses, commas lost, fillers, a word misheard | Collected while the rules were written, so it shows that nothing broke. It says little about lines nobody has tried |
-| Development | [`tests/intents_eval.yaml`](tests/intents_eval.yaml) | 76 phrases that no rule matches, each with the command it means, and 64 ordinary sentences | The matcher's thresholds were tuned on it. 4 of the phrases are word for word examples of `intents.yaml` |
+| Regression | [`tests/commands_eval.yaml`](tests/commands_eval.yaml) | 89 lines that must make a given command and 21 that must stay speech, in the shapes the live server gives them: sentences broken where a speaker pauses, commas lost, fillers, a word misheard | Collected while the rules were written, so it shows that nothing broke. It says little about lines nobody has tried |
+| Development | [`tests/intents_eval.yaml`](tests/intents_eval.yaml) | 73 phrases that no rule matches, each with the command it means, and 64 ordinary sentences | The matcher's thresholds were tuned on it. 4 of the phrases are word for word examples of `intents.yaml` |
 | Held-out | [`tests/intents_heldout.yaml`](tests/intents_heldout.yaml) | 39 phrases and 30 ordinary sentences, written after the tuning and never used for it. Only commands that work in a fresh checkout; none is an example, and no rule takes any | The matcher on phrases it has not seen |
 
 The regression set goes through the whole reading: the rules, then the matcher by meaning, then the check of what
@@ -492,19 +502,19 @@ each command needs, against a made-up sample of notes, open windows and tracker 
 
 | | Result |
 |---|---|
-| Lines that must make a command | 96 of 96 right |
+| Lines that must make a command | 89 of 89 right |
 | Lines that must stay speech | 0 of 21 run a command |
-| By the rules alone (`--no-intents`), leaving out the 4 lines that need the matcher | 92 of 92 right; 0 of 21 |
+| By the rules alone (`--no-intents`), leaving out the 4 lines that need the matcher | 85 of 85 right; 0 of 21 |
 
 **The matcher by meaning alone.** A phrase *finds its command* when the nearest example belongs to the command it
 means, whether the match is near enough to run or only near enough to ask "Did you mean ...?".
 
 | | Development set | Held-out set |
 |---|---|---|
-| **Phrases that mean a command** | **76** | **39** |
-| find it, near enough to run | 58 | 17 |
+| **Phrases that mean a command** | **73** | **39** |
+| find it, near enough to run | 55 | 17 |
 | find it, near enough to ask | 12 | 7 |
-| **find their command, in all** | **70 (92%)** | **24 (62%)** |
+| **find their command, in all** | **67 (92%)** | **24 (62%)** |
 | would ask about another command | 2 | 2 |
 | would run another command | 2 | 1 |
 | find no command, so the words stay in the note | 2 | 12 |
@@ -581,7 +591,7 @@ misses that target:
 | Captions in real time with the default `turbo` model | an NVIDIA GPU with a CUDA 13 driver (tested on an RTX 3090). Without one, the `fast` preset (Whisper small.en) runs on the CPU: it kept up with the demo clip here, but writes less punctuation, while `turbo` on the same CPU took three times the audio's length |
 | The microphone | WSL2's WSLg audio (`scripts/mic_check.sh` checks it), or any PulseAudio source (`S2T_PULSE_SOURCE`) |
 | Copying and typing into programs, the hotkey, the notes shortcut, beeps | Windows, with this running in WSL2 (it drives `powershell.exe`) |
-| vimBot, the tracker, the AI-text detector, the resume review | the author's own tools: see "Only on the author's computer" below |
+| vimBot, the tracker, the AI-text detector | programs this repo doesn't include: see "Only on the author's computer" below |
 
 ### Setup, once
 
@@ -604,10 +614,10 @@ PyTorch comes from its own index: the CPU-only build, or the CUDA 13 build for a
 .venv/bin/pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
-The models are downloaded once, by one script, into the caches the live server and the scribe read; nothing else
-downloads a model. `fast` fetches Whisper small.en (0.5 GB), for the CPU; `turbo` fetches large-v3-turbo (1.6 GB),
-for a GPU. Both also fetch the command matcher's model (all-MiniLM-L6-v2, 90 MB) and the wake-word spotter's (about
-20 MB); Whisper's and the spotter's files are checked against their published SHA-256.
+The models are downloaded once, by one script, into the caches the live server and the scribe read; neither of those
+downloads a model by itself. `fast` fetches Whisper small.en (0.5 GB), for the CPU; `turbo` fetches large-v3-turbo
+(1.6 GB), for a GPU. Both also fetch the command matcher's model (all-MiniLM-L6-v2, 90 MB) and the wake-word spotter's
+(about 20 MB); Whisper's and the spotter's files are checked against their published SHA-256.
 
 ```bash
 scripts/get_models.sh fast
@@ -692,12 +702,12 @@ matching what the rules miss by meaning.
 - Model libraries are kept offline, and ONNX Runtime's usage reports are turned off (`s2t/config.py`).
   `scripts/offline_check.sh` is what found those reports, and checks that they stay off.
 - Never committed (`.gitignore`): `notes/` (the scribe's sessions, with their audio), `profiles/`, `local.yaml`,
-  `intents.local.yaml` (the phrases the scribe learns from you), `names-allow.txt`, audio files other than the
-  synthetic clips in `server/`, model weights and logs.
+  `intents.local.yaml` (the phrases the scribe learns from you), `languages.local.yaml`, `adapters/`, audio files
+  other than the synthetic clips in `server/`, model weights and logs.
 - Models, logs and usage counts live in `~/.cache/s2t`, `~/.cache/whisper` and the Hugging Face cache. The usage
   counts hold labels and numbers, never the words said.
-- On the author's computer, one command sends something off it: "Computer, check suitability for … using the
-  resume …" opens Claude Code, which runs in the cloud, so that resume and the job's posting are sent to it.
+- All of this is about the code in this repo. A command you add yourself can start a program, and what that program
+  sends is up to it.
 
 No clip in `server/` is a recording of a person. All four were spoken on this computer, from the words written in
 [`scripts/make_clips.sh`](scripts/make_clips.sh), by voices of the open speech model Kokoro-82M: the demo's three,
@@ -720,8 +730,8 @@ are in [`server/SHA256SUMS`](server/SHA256SUMS), and a clip that doesn't match i
 - A file played to the scribe can't run commands, apart from writing notes when it is allowed to: playing a
   recording back doesn't repeat what was done in it.
 - Building the clips in `server/` again needs their voice model (`scripts/get_models.sh voices`, 0.35 GB).
-- The author's own tools are in the code but can't run anywhere else, as
-  [Only on the author's computer](#only-on-the-authors-computer) says.
+- The commands for vimBot, the tracker and the AI-text detector are in the code, but need programs and settings this
+  repo doesn't include, as [Only on the author's computer](#only-on-the-authors-computer) says.
 
 ## The parts
 
@@ -730,9 +740,9 @@ are in [`server/SHA256SUMS`](server/SHA256SUMS), and a clip that doesn't match i
 | The live server | `server/live.sh` | WhisperLiveKit with Whisper, on 127.0.0.1:8001; its header lists the presets and `--lang` |
 | The scribe | `s2t/scribe.py` | the microphone to the live server, the wake word, the session's notes in `notes/<date>/<time>/`, and the commands |
 | The commands | `actions.yaml`, `intents.yaml`, `s2t/commands.py`, `s2t/intents.py`, `s2t/dispatch.py` | the spoken commands as rules, example sentences for matching by meaning, and acting on them |
-| What commands act on | `s2t/sinks/` | Windows, the notebook, and the author's own tools below |
+| What commands act on | `s2t/sinks/` | Windows, the notebook, and the tools only the author's computer has, below |
 | The control API | `s2t/api.py` | start, stop and follow the scribe from other programs, on 127.0.0.1:8765 |
-| The notes page | `s2t/notes_app.py` | your notes, sessions and transcripts in the browser, on 127.0.0.1:8003, read only |
+| The notes page | `s2t/notes_app.py` | your notes and sessions in the browser, and a folder of transcripts if you name one, on 127.0.0.1:8003, read only |
 | Scripts | `scripts/` | the demo, the model download, the Windows hotkey and notes shortcuts, the microphone check, the smoke test and the offline check |
 
 ## Working on the code
@@ -800,7 +810,7 @@ module changes, its description changes with it.
 | [`s2t/sinks/windows.py`](s2t/sinks/windows.py) | the Windows clipboard, typing, windows and browser pages, through one PowerShell process |
 | [`s2t/sinks/file.py`](s2t/sinks/file.py), [`http.py`](s2t/sinks/http.py), [`shell.py`](s2t/sinks/shell.py) | append to a file, post to a program on this computer, run a program a rule names |
 | [`s2t/files.py`](s2t/files.py) | choosing a file by voice |
-| [`s2t/sinks/vim.py`](s2t/sinks/vim.py), [`vim_folder.py`](s2t/sinks/vim_folder.py), [`tracker.py`](s2t/sinks/tracker.py), [`detector.py`](s2t/sinks/detector.py), [`ai_report.py`](s2t/sinks/ai_report.py), [`review.py`](s2t/sinks/review.py), [`s2t/jobs.py`](s2t/jobs.py) | the author's own tools, which need settings that aren't published |
+| [`s2t/sinks/vim.py`](s2t/sinks/vim.py), [`vim_folder.py`](s2t/sinks/vim_folder.py), [`tracker.py`](s2t/sinks/tracker.py), [`detector.py`](s2t/sinks/detector.py), [`ai_report.py`](s2t/sinks/ai_report.py), [`s2t/jobs.py`](s2t/jobs.py) | the tools only the author's computer has, which need settings that aren't published |
 
 **Around them**
 
@@ -827,8 +837,8 @@ module changes, its description changes with it.
 | [`scripts/smoke.sh`](scripts/smoke.sh), [`offline_check.sh`](scripts/offline_check.sh) | check the live server end to end, and that nothing reaches the network |
 | [`scripts/mic_check.sh`](scripts/mic_check.sh) | shows the microphone's level |
 | [`scripts/install_hotkey.sh`](scripts/install_hotkey.sh), [`install_notes.sh`](scripts/install_notes.sh), [`scripts/win/`](scripts/win/) | the Windows shortcuts: Ctrl+Alt+F9 to record, and one that opens the notes page |
-| [`scripts/env.sh`](scripts/env.sh) | finds the Python environment for the other scripts: `S2T_BIN` if set, else the active virtualenv, else this repo's `.venv`, else a conda environment that has WhisperLiveKit, else the `python3` on the path |
-| `scripts/review_window.sh`, `vim_folder.sh`, `vim_folder.vim`, `vimbot_server.sh` | started by the author's own tools |
+| [`scripts/env.sh`](scripts/env.sh) | finds the Python environment for the other scripts: `S2T_BIN` if set, else the active virtualenv, else this repo's `.venv`, else the active conda environment if it has WhisperLiveKit, else one named `s2t`, else the `python3` on the path |
+| `scripts/vim_folder.sh`, `vim_folder.vim`, `vimbot_server.sh` | started for vimBot, which this repo doesn't include |
 
 **Tests.** [`tests/`](tests/) has one file per module or behaviour, and three sets of lines: `commands_eval.yaml`,
 `intents_eval.yaml` and `intents_heldout.yaml`.
@@ -917,9 +927,9 @@ expression that must match the whole phrase, and what to do. This one appends th
 To pass on the words said with the command instead, name them in the pattern and leave `text:` out:
 
 ```yaml
-  - say: 'remind me to (?P<text>.+)'
+  - say: 'log my mood as (?P<text>.+)'
     do: file
-    path: ~/reminders.md
+    path: ~/mood.md
 ```
 
 `do: file` appends to a file, `do: http` posts the words as JSON to a program on this computer, and `do: shell` runs
@@ -1013,7 +1023,7 @@ The hotkey keeps its own copy of `scripts/win/s2t-toggle.ps1`, so after a change
 | 8765 | the scribe's control API | `--api-port` |
 | 8003 | the notes page | `notebook: port:` in `actions.yaml` |
 | 8790, 8796 | the smoke test's live server and control API | `SMOKE_PORT`, `SMOKE_API_PORT` |
-| 8000, 8002, 8011 | the author's tracker, detector and vimBot's model | `local.yaml` |
+| 8000, 8002, 8011 | the author's tracker, the AI-text detector and vimBot's model | `local.yaml` |
 
 | Where | What |
 |---|---|
@@ -1053,36 +1063,33 @@ The hotkey keeps its own copy of `scripts/win/s2t-toggle.ps1`, so after a change
 
 ## Only on the author's computer
 
-These are in the repo to show how they work, but they need tools and files that exist only on the author's computer,
-so they won't work out of the box. Their settings are in `local.yaml`, which isn't published; `local.example.yaml`
-shows how it is laid out, with placeholder paths. On a computer without those settings, saying one of their commands
-makes no command: the words stay in the note, as any words the scribe doesn't know do, nothing asks about them, no
-model is asked what they mean, and the tracker is never contacted.
+These are in the repo to show how they work, but each needs a program this repo doesn't include, and settings for it,
+so they work only on the author's computer. The settings are in `local.yaml`, which isn't published;
+`local.example.yaml` shows how it is laid out, with placeholder paths. On a computer without those settings, saying
+one of their commands makes no command: the words stay in the note, as any words the scribe doesn't know do, nothing
+asks about them, no model is asked what they mean, and the tracker is never contacted.
 
-For the author's own tools, this repo shows only the basic commands. Many more run on the author's computer from a
-folder of local commands, which isn't published (see "Your own commands").
+For these tools, this repo shows only the basic commands. Many more run on the author's computer from a folder of
+local commands, which isn't published (see "Your own commands").
 
 | Tool | The commands shown here | What it needs |
 |---|---|---|
-| vimBot | "computer, vim: …", "edit the clipboard", "type it" (vimBot's last result), and guesses at commands nothing matched | the author's vimBot, with its model server and its MCP server |
+| vimBot | "computer, vim: …", "edit the clipboard", "type it" (vimBot's last result), and guesses at commands nothing matched | vimBot, a project of its own, with its model server and its MCP server |
 | The tracker | "tracker task: …", "log a call with …: …", "open the tracker" and its pages | the author's tracker, a web app on the same computer |
-| The AI-text detector | "check the file for AI", "check this note for AI" and the like | the author's detector backend |
-| The resume review | "check suitability for … using the resume …" | Claude Code with the author's review skill, and the tracker |
+| The AI-text detector | "check the file for AI", "check this recording for AI" and the like | the backend of [Open Text Detector](https://opentextdetector.com), someone else's project (Apache-2.0), on the same computer |
 
-The live server's `--lang ml` is the same: it uses the author's Malayalam–English fine-tune, whose weights aren't
-published (the transcriber's `train/finetune_codeswitch.py` rebuilds it). Two other options need files of your own:
-`--speaker NAME` a voice adapter in `adapters/NAME`, of which none is published, and the `turbo-ct2` and `max-ct2`
-presets CUDA 12 libraries, which `live.sh` tells you how to install when they are missing.
-
-The transcription of recordings, the Malayalam–English Whisper fine-tune and the research transcriber are in a repo
-of their own, transcriber. The notes page lists the transcripts it writes.
+Three options of the live server need files of your own: a language's profile in `languages.local.yaml`, a model and
+an example sentence for `--lang` (`languages.yaml` shows its form); `--speaker NAME` a voice adapter in
+`adapters/NAME`; and the `turbo-ct2` and `max-ct2` presets CUDA 12 libraries, which `live.sh` tells you how to install
+when they are missing.
 
 ## Your own commands
 
 A folder named in `local.yaml` (`local_tools: <path>`) adds commands without touching this repo: its `actions.yaml`
 rules and `intents.yaml` examples join this repo's, and its Python package `s2t_local` can give the dispatcher more
-handlers, the slot checks more types and the tracker's client more calls (`s2t/local_tools.py` says how). The
-author's other commands live in such a folder; without one, the scribe is as this repo has it.
+handlers, the slot checks more types, the rules more names for a thing, and the tracker's client more calls
+(`s2t/local_tools.py` says how). The author's other commands live in such a folder; without one, the scribe is as this
+repo has it.
 
 A command that only appends to a file, posts to a program on this computer or starts a program you name needs no
 Python at all: "Add a command", under [Working on the code](#working-on-the-code), shows the rule.

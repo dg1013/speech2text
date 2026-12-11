@@ -2,17 +2,16 @@
 # Smoke test for the live server: start a preset on a spare loopback port, wait until it is ready, transcribe
 # server/warmup.wav over REST, over the WebSocket (raw PCM, diff protocol) and through the scribe (s2t.scribe
 # --input, into a throwaway notes folder, its wake-word spotter listening along: s2t/spotter.py), check it listens
-# on 127.0.0.1 only and that Windows still reaches it,
-# report the speed, stop it, print PASS or FAIL. The transcripts are compared with each other, not printed
-# (SMOKE_SHOW_TEXT=1 prints them).
+# on 127.0.0.1 only and that Windows still reaches it, report the speed, stop it, print PASS or FAIL. The transcripts
+# are compared with each other, not printed (SMOKE_SHOW_TEXT=1 prints them).
 #
 # Usage:  scripts/smoke.sh [preset] [live.sh flags]        e.g.  scripts/smoke.sh turbo --speaker alice
 #
 # Env overrides: SMOKE_PORT (8790), SMOKE_AUDIO (server/warmup.wav), SMOKE_BOOT_TIMEOUT (300 s),
 #                SMOKE_WS_TIMEOUT (60 s after the audio ends), SMOKE_MIN_FREE_MIB (4000, 6000 for max presets),
 #                SMOKE_MIN_AGREE (0.6, word agreement with REST), SMOKE_API_PORT (8796, the scribe's control API),
-#                SMOKE_NO_WINDOWS=1 (skip the Windows check,
-#                e.g. inside scripts/offline_check.sh's sealed network), S2T_BIN
+#                SMOKE_NO_WINDOWS=1 (skip the Windows check, e.g. inside scripts/offline_check.sh's sealed
+#                network), S2T_BIN
 #                CUDA_VISIBLE_DEVICES= (empty) runs the server on the CPU: slow, but checks everything except speed
 
 set -euo pipefail
@@ -197,7 +196,7 @@ else bad "scribe: no word from the wake-word spotter"
 fi
 if awk -v r="$RTF" 'BEGIN { exit !(r > 1) }'; then note "slower than real time: live captions would fall behind"; fi
 
-# 7. stop: restarts and a systemd unit need a server that exits on SIGTERM
+# 7. stop: a restart needs a server that exits on SIGTERM
 case "$(stop_server)" in
   term) ok "stopped on SIGTERM" ;;
   kill) note "ignored SIGTERM for 10s and had to be killed" ;;

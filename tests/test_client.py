@@ -192,10 +192,6 @@ class EndLineTest(unittest.TestCase):
         self.assertIsNone(self.client.end_line())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class FakeServer:
     """The live server as the client sees it, one connection at a time: the config message, then whatever the test
     sends as the server's messages; the audio the client sends is kept, and each send can be made slow."""
@@ -306,3 +302,7 @@ class EvictedTest(unittest.TestCase):
             cap.read(10)
         self.assertAlmostEqual(gone.exception.lost, (BYTES_PER_SECOND - 10) / BYTES_PER_SECOND)
         self.assertEqual(len(cap.read(cap.base)), BYTES_PER_SECOND // 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -18,10 +18,12 @@ import datetime
 import re
 
 from s2t import when
-from s2t.slots import STAND_INS
+from s2t.slots import stands_in
 from s2t.sinks.tracker import CHANNELS, by_name, find_company, kind_in
 
 UNDO_KEPT = 5  # changes that can still be taken back, the latest first
+APART = []  # (a field of an application, how a choice shows it) that tells two of one title apart, the first that does:
+# your own commands' package may add some (s2t/local_tools.py)
 
 
 def label(application):
@@ -34,7 +36,7 @@ def option(application, apps):
     apart = ""
     if len(same) > 1:
         apart = next((", " + shown.format(application[k])
-                      for k, shown in (("department", "{}"), ("job_id", "{}"), ("date_applied", "applied {}"))
+                      for k, shown in APART
                       if application.get(k) and sum(a.get(k) == application[k] for a in same) == 1), "")
     return f"{application['title']}{apart} ({application['status']})"
 
@@ -49,7 +51,7 @@ class JobCommands:
 
     WORDY = {"task", "message"}  # the words of one that fails go to the clipboard
     CHANNEL_WORDS = ("phone call", "text message", "voicemail", "email", "call", "text", "message", "dm")
-    NOBODY = re.compile(r"^(?:the |a |an |my |their |our )?(?:manager|team|hr|someone|somebody|people|folks|them|they"
+    NOBODY = re.compile(r"^(?:the |a |an |my |their |our )?(?:manager|team|someone|somebody|people|folks|them|they"
                         r"|he|she|it|him|her|us|me|i|we|you)$", re.I)  # words before a company that name no contact
 
     def _job_handlers(self):
@@ -110,7 +112,7 @@ class JobCommands:
             return None
         said = " ".join(words.split())[:40]
         heard = f'No company in the tracker is called "{said}".' if re.search(r"\w", said) and \
-            not STAND_INS.fullmatch(said.strip(" ,.;:")) else "No company named."
+            not stands_in(said.strip(" ,.;:")) else "No company named."
         picked = await self.choose(f"{heard} Which company?", [co["name"] for co in companies])
         return None if picked is None else companies[picked]
 
@@ -144,7 +146,7 @@ class JobCommands:
     async def _job_message(self, c, text):
         """None once the message is logged, else why not. Before the company's name, a contact's ("log a call with
         Jane at Frostline"); after it, when it happened ("yesterday", "on Monday at 10") and its subject ("about the
-        second round"), up to the colon; then the notes. "Log the copied email ..." takes the clipboard's text as
+        new slides"), up to the colon; then the notes. "Log the copied email ..." takes the clipboard's text as
         the message itself."""
         if why := await self._jobs_down():
             return why
@@ -177,8 +179,7 @@ class JobCommands:
             if found:
                 contact = found[0]
             else:
-                self.note(f'{company["name"]} has no contact called "{who}" (say "computer, add contact {who} at '
-                          f'{company["name"]}" to add one)')
+                self.note(f'{company["name"]} has no contact called "{who}", so the name goes into the notes')
         rest = re.sub(r"^['’]s\b", "", text[end:]).strip(" \t,.-–—")
         m = re.match(r"(?P<lead>[^:;]*?)\s*(?:[:;]\s*(?P<tail>.*))?$", rest, re.S)  # up to the colon, then the notes
         lead, tail = m["lead"].strip(" ,."), (m["tail"] or "").strip(" ,.")

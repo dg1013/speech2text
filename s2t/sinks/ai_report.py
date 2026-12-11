@@ -31,11 +31,11 @@ FONTS = "/usr/share/fonts/truetype/dejavu"  # DejaVu Sans has the letters the PD
 # Measured for this model on public text only: 400 passages of human-written manual pages and software licenses,
 # all older than AI writing tools.
 MEASURED = {"DarrenJiaImbue/editlens-qwen3-4b-merged-v3": (
-    "How sure a mark is: on human-written text from before AI writing tools (400 passages of manual pages and "
-    "software licenses), 4.5 % of the passages scored 0.20 or more and 0.5 % scored 0.40 or "
-    "more; none reached 0.50. Formal legal text was marked most often (the GPL: 21 % at 0.20). Two human paragraphs "
-    "lightly reworded by an AI scored 0.32 and 0.55. So a passage just over 0.20 is weak evidence of AI help, and "
-    "one over 0.50 strong evidence.")}
+    "How sure a mark is, from a small test made with this program in October 2026, not the detector's own figures: on "
+    "human-written text from before AI writing tools (400 passages of manual pages and software licenses), 4.5 % of "
+    "the passages scored 0.20 or more and 0.5 % scored 0.40 or more; none reached 0.50. Formal legal text was marked "
+    "most often (the GPL: 21 % at 0.20). Two human paragraphs lightly reworded by an AI scored 0.32 and 0.55. So a "
+    "passage just over 0.20 is weak evidence of AI help, and one over 0.50 strong evidence.")}
 
 
 def _line(text, at):
@@ -45,7 +45,7 @@ def _line(text, at):
 
 
 def _heading(line):
-    """A short line with no sentence in it: a heading, or a job title over its bullets."""
+    """A short line with no sentence in it: a heading, or a title over its bullets."""
     words = line.split()
     return 0 < len(words) <= 6 and not re.search(r"[.!?,;:]$", line.strip())
 
@@ -238,12 +238,11 @@ def render(report, path):
         f"{th['ai_at_or_above']:.2f} AI-assisted; {th['ai_at_or_above']:.2f} or more AI-generated (this "
         "workspace's thresholds).",
         f"The text was cut into passages of about {TARGET_WORDS} words, at paragraph, line or sentence ends, and "
-        "each passage was scored on its own. A short or list-like passage, such as a resume's bullets, gives the "
+        "each passage was scored on its own. A short or list-like passage, such as a slide's bullets, gives the "
         "model little to go on.",
         MEASURED.get(report.get("model_id"), ""),
-        "opentextdetector.com marks single sentences, with a larger model (a Qwen3.6 35B adapter) and cut-offs set "
-        "for 1 false mark in 100 on human writing. This check runs the detector's EditLens model on this computer, "
-        "which scores passages rather than sentences.",
+        "opentextdetector.com marks single sentences, with a larger model. This check runs the detector's EditLens "
+        "model on this computer, which scores passages rather than sentences.",
     ]
     story += [Paragraph(_marked(n), small) for n in notes if n]
 

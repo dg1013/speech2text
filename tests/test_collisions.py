@@ -36,9 +36,7 @@ KNOWN = {
     ("notebook/journal", "write this down, {text}"),
 }
 
-# Still misread by the whole reading: none now. The last ones were fixed by "end this note" moved to notebook/end
-# (which ends the recording when no note is being taken), and the cut by meaning given places, before, skip and more
-# anchors (s2t/intents.py span()), its words as written ("on-call").
+# Misread by the whole reading, and not fixed yet: none. Like KNOWN, this list only shrinks.
 KNOWN_WITH_SLOTS = set()
 
 

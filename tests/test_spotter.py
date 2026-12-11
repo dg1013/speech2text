@@ -167,8 +167,8 @@ class SpotterTest(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_MODEL, "sherpa-onnx or its model isn't installed (s2t/spotter.py)")
     def test_the_model_hears_a_keyword_where_it_is_said_and_nothing_in_silence(self):
-        """Over the model's own test recording (LibriSpeech, in its folder) with that recording's keyword; no audio
-        is in this repo."""
+        """Over the model's own test recording (LibriSpeech, in its folder) with that recording's keyword; the
+        recording isn't in this repo."""
         with wave.open(os.path.join(MODEL, "test_wavs", "0.wav")) as w:
             audio = w.readframes(w.getnframes())
         with tempfile.TemporaryDirectory() as tmp:

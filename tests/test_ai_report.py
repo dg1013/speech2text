@@ -45,12 +45,12 @@ class PassagesTest(unittest.TestCase):
         control letter (DEL, which some converters leave) or Word's private-use Symbol bullet."""
         for dot in (chr(0x2022) + " ", " " + chr(0x7f) + " ", chr(0xf0b7) + " "):
             bullets = [dot + sentence(24, f"b{k}x") for k in range(12)]
-            text = "EXPERIENCE\n" + "\n".join(re.sub(r"((?:\S+ ){9}\S+) ", r"\1\n", b) for b in bullets)  # 10 a line
+            text = "MATERIALS\n" + "\n".join(re.sub(r"((?:\S+ ){9}\S+) ", r"\1\n", b) for b in bullets)  # 10 a line
             spans = passages(text)
             self.check(text, spans)
             for s, e in spans[1:]:
                 self.assertTrue(text[s:e].startswith(dot.strip()), (dot, text[s:s + 20]))  # never within a bullet
-            self.assertTrue(text[spans[0][0]:].startswith("EXPERIENCE"))
+            self.assertTrue(text[spans[0][0]:].startswith("MATERIALS"))
 
     def test_a_long_text_gets_longer_passages(self):
         text = "\n\n".join(sentence(50, f"p{k}x") for k in range(400))  # 20,000 words

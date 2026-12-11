@@ -29,8 +29,8 @@ intents:
       - put what I copied into vim and {text}
       - take the clipboard text and open it in vim
       - use vim on the clipboard
-      - use vim on the last copied item from the clipboard to {text}
-      - use vim on the last saved clipboard to {text}
+      - run vim on my newest clipboard entry to {text}
+      - use vim on my current clipboard to {text}
       - use vimbot to {text} the clipboard
       - use vimbot on the clipboard text to {text}
       - edit what is on the clipboard with vim
@@ -84,7 +84,7 @@ intents:
     slots: {company: {type: company, required: true}, when: {type: when, past: true}}  # a message logged happened already
     argument: {anchors: [call, email, message, text, called, emailed, messaged, texted, phoned],
                after: [with, from, to, ":"], direct: true}
-    fillings: [Frostline, the Beaconly office, Paylark about the contract, the account manager]
+    fillings: [Frostline, the Relecloud office, Proseware about the contract, the account manager]
     examples:
       - log a call with {text}
       - log an email from {text}
@@ -361,7 +361,7 @@ intents:
     examples:
       - select a file so I can check it for AI
       - pick a file and run the AI detector on it
-      - choose a file to check it for AI written text
+      - pick some document and tell me whether a machine wrote it
       - see if the last file I downloaded was written by AI
       - run the AI check on the latest download
       - is the newest file in my downloads written by AI
@@ -399,31 +399,6 @@ intents:
       - is this transcript AI-written
       - scan the recording with the detector
       - check what I have said so far for AI text
-
-  # a resume's fit for a job, reviewed by Claude Code (actions.yaml: review): the whole phrase goes on, since it names
-  # the job and the resume. Like tracker/open's, these examples don't name the tracker.
-  - intent: review/resume
-    label: check my resume's fit for a job, with Claude Code
-    rule: {do: review}
-    slots: {resume: {type: resume, kinds: [docx, pdf]}, company: {type: company}}
-    argument: {whole: true}
-    examples:
-      - check suitability for the data engineer role using my resume
-      - check my suitability for the data scientist position
-      - does my resume fit the software engineer job
-      - is my resume a good fit for this role
-      - how well does my resume match the posting
-      - review my resume for the backend engineer position
-      - am I a good fit for the data engineer role
-      - how well do I match the requirements of this job
-      - compare my resume with the posting
-      - tailor my resume for the machine learning role
-      - how does my resume stack up against this role
-      - would I qualify for this position
-      - do I meet the requirements for this role
-      - does my CV fit this job
-      - is my CV good enough for this position
-      - do I have what the posting asks for
 
   # Commands only actions.yaml's rules say, with no examples to be matched by meaning: here for their slots, which
   # are checked before a reading is taken (s2t/slots.py).

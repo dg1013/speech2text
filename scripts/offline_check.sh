@@ -43,7 +43,7 @@ mic_probe() {  # mic_probe [command prefix, e.g. strace ...]
   "$@" "$S2T_BIN/python" -I -c "$MIC_PROBE" "$ROOT"
 }
 
-if [ "${S2T_SEALED:-0}" = 1 ]; then  # part 1, running inside the namespace that part 0 below started
+if [ "${S2T_SEALED:-0}" = 1 ]; then  # part 1, inside the namespace started further down
   ip link set lo up
   if [ -n "$(ip route)" ] || [ "$(ip -br link | wc -l)" != 1 ]; then
     echo "  FAIL  the network isn't sealed: $(ip -br link | awk '{print $1}' | tr '\n' ' ')routes: $(ip route)"

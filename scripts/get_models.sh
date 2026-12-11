@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Downloads, once, the models a fresh checkout needs, into the caches the live server and the scribe read. Nothing
-# else downloads a model: the live server and the scribe run offline, and refuse to fetch what is missing.
+# Downloads, once, the models a fresh checkout needs, into the caches the live server and the scribe read. They
+# download none themselves: they run offline, and refuse to fetch what is missing.
 #
 #   Whisper, for the live server      ~/.cache/whisper/<model>.pt, from OpenAI, checked against its SHA-256
 #   all-MiniLM-L6-v2, by meaning      the Hugging Face cache (about 90 MB), from Hugging Face

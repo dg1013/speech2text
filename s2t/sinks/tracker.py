@@ -14,13 +14,12 @@ tables (CHANNELS, KINDS, SECTIONS, TRACKER) more words (s2t/local_tools.py).
 A company is recognised by its name in the tracker, whole words, though capitals, spaces, hyphens, "&" for "and",
 number words for digits and a suffix such as Inc. may differ (find_company).
 
-The tracker answers on 127.0.0.1:8000, its own default; requests from this computer need no sign-in, and, as for
-the http action, no other computer is allowed. start() runs `make serve` in its folder through a login shell
-(which has uv and npm on its path), building the website first; the tracker keeps running when the scribe quits.
-Its log goes to ~/.cache/s2t/tracker.log. Every request carries the header X-S2T, by which the tracker can count the
-scribe's requests apart from the browser's.
+The tracker answers on 127.0.0.1:8000, its own default; as for the http action, no other computer is allowed. start()
+runs `make serve` in its folder through a login shell (which has uv and npm on its path), building the website first;
+the tracker keeps running when the scribe quits. Its log goes to ~/.cache/s2t/tracker.log. Every request carries the
+header X-S2T, by which the tracker can count the scribe's requests apart from the browser's.
 
-Its pages are titled "<page> · <its name>" (APP_NAME, unless local.yaml names it: "Board · Tracker", "Data Analyst
+Its pages are titled "<page> · <its name>" (APP_NAME, unless local.yaml names it: "Board · Tracker", "Travel Grant
 at Frostline · Tracker"), so one already open in a browser is found by its title and brought forward (s2t/pages.py).
 A page opens at the first address in `website` that answers (website()): while `make dev` runs, its own website
 (Vite, up to date with the code; the tracker's built copy may be older), else the tracker's.
@@ -48,7 +47,7 @@ LEADING = re.compile(r"[\W_]*(?:(?:the|my|our)\b[\W_]*)?", re.I)
 NUMBERS = {w: str(i) for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve "
                                            "thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split())}
 APP_NAME = "Tracker"  # each page's title ends with it ("Board · Tracker"); local.yaml may name another
-DEV_SITE = "http://localhost:5173"  # `make dev`'s website, as the tracker's README gives it
+DEV_SITE = "http://localhost:5173"  # `make dev`'s website: Vite's own default
 SECTIONS = [  # (its title before " · " and the app's name, its address, the words that name it); your own
     # commands' package may give it more of the tracker's pages (s2t/local_tools.py)
     ("Dashboard", "/", r"dashboard|home(?: ?page)?|main page|start page|front page|overview|tasks?(?: list)?|"
@@ -111,7 +110,7 @@ def find_company(text, companies, at_start=False):
 
 def titled(text, applications):
     """The applications whose title the text names, read as find_company reads names; where titles overlap
-    ("Engineer", "ML Engineer"), those with the longest named."""
+    ("Grant", "Study Grant"), those with the longest named."""
     spans = [(a, find_company(text, [{"name": a["title"]}])) for a in applications]
     named = [(a, end - start) for a, (found, start, end) in spans if found]
     longest = max((n for _, n in named), default=0)
@@ -143,7 +142,7 @@ KINDS = [  # (the tracker's kind of message, the words that name it); your own c
     ("scheduling", r"scheduling|reschedul(?:e|ing)"),
     ("question", r"question"),
 ]
-NEAR = 0.8  # a spoken word this alike to a word of a task's or a tag's name (difflib's ratio) is that word misheard
+NEAR = 0.8  # a spoken name this alike to an item's (difflib's ratio) is that name misheard
 
 
 def first(text, table):
@@ -234,13 +233,12 @@ class Tracker:
         if not self.dir:
             raise RuntimeError("the tracker's folder isn't set: give it as tracker: dir: in local.yaml")
         os.makedirs(LOGS, exist_ok=True)
-        port = urllib.parse.urlsplit(self.url).port or 8000
         self.starting = True
         try:
             with open(LOG, "ab") as log:
                 self._proc = await asyncio.create_subprocess_exec(
-                    "bash", "-lc", self.start_command, cwd=self.dir, env={**os.environ, "JT_PORT": str(port)},
-                    stdin=asyncio.subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
+                    "bash", "-lc", self.start_command, cwd=self.dir, stdin=asyncio.subprocess.DEVNULL, stdout=log,
+                    stderr=log, start_new_session=True)
             note(f"starting the tracker ({self.start_command} in {self.dir}; log: ~/.cache/s2t/tracker.log); "
                  f"{launch.heads_up(NAME, guess=GUESS)}")
             await launch.watch(NAME, self.up, note, proc=self._proc, log=LOG, timeout=timeout, guess=GUESS)
@@ -299,7 +297,7 @@ class Tracker:
                                  "contact_id": contact_id})
 
     async def tasks(self):
-        """Every task, open and done (a round's prep checklist aside)."""
+        """Every task, open and done."""
         return await self._call("GET", "/tasks") or []
 
     async def communications(self, application_id):

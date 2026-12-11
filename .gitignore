@@ -20,7 +20,7 @@ profiles/
 !server/demo-bella.wav
 !server/demo-puck.wav
 
-# model weights (LoRA adapters, fine-tunes, ONNX models); adapters/<speaker>/adapter_config.json stays tracked
+# model weights (LoRA adapters, fine-tunes, ONNX models)
 models/
 *.pt
 *.pth
@@ -32,8 +32,11 @@ models/
 *.log
 *:Zone.Identifier
 
-# local only: this computer's own settings, the phrases the scribe learns from you, and the names check's own lines
+# local only: this computer's own settings, the phrases the scribe learns from you, and your own words for the server
 /local.yaml
 /intents.local.yaml
-/names-allow.txt
+/languages.local.yaml
 /server/vocab.local.txt
+# a voice's adapter (server/live.sh --speaker NAME) is named after the person, and the AI check's report quotes its text
+/adapters/
+*.ai-check.pdf

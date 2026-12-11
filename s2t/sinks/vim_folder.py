@@ -1,5 +1,5 @@
 """Clipboard text into vim, kept to one folder ("computer, edit the clipboard"): the text goes into a new file in the
-folder (actions.yaml's vim: folder:, ~/vimbot-edits unless set), and a new Windows Terminal window opens vim on it
+folder (local.yaml's vim: folder:, ~/vimbot-edits unless set), and a new Windows Terminal window opens vim on it
 as a vim server of its own, so vimBot's commands go to that vim while it is open, the newest one if there are
 several. The window goes beside the scribe's own window when there is room on its screen (beside(); the scribe
 finds its window by its title), not over it. That vim opens, reads and writes nothing outside the folder
