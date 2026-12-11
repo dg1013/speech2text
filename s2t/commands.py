@@ -602,10 +602,11 @@ def outcome(grammar, case):
     return cmds[-1] if cmds else None
 
 
-def evaluate(grammar, path=EVAL, out=sys.stdout):
+def evaluate(grammar, path=EVAL, out=None):
     """Run the regression set: lines as Whisper wrote them, each with the command it must make, and lines that must
     stay speech. Cases marked by_meaning need the matcher by meaning and are skipped without it. Returns (right,
     tried, speech lines a command would run on)."""
+    out = out or sys.stdout
     with open(path, encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     grammar = sampled(grammar)
@@ -645,22 +646,39 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("test", help="the command a line, as Whisper writes it, makes")
     t.add_argument("line")
-    sub.add_parser("eval", help="run tests/commands_eval.yaml")
+    sub.add_parser("eval", help="run tests/commands_eval.yaml: exit 1 if a case fails, 2 if the matcher by meaning "
+                                "can't load (--no-intents runs the rules alone)")
     args = ap.parse_args(argv)
-    # the eval: the whole catalog, on any computer; a line tested: what it makes on this one, with its local.yaml
-    _, grammar = load(local=EXAMPLE if args.cmd == "eval" else True)
+    # the eval: the whole catalog, on any computer, without the phrases learned on this one; a line tested: what it
+    # makes on this computer, with its local.yaml
+    eval_ = args.cmd == "eval"
+    _, grammar = load(local=EXAMPLE if eval_ else True, learned=not eval_)
     if args.no_intents:
         grammar.intents = None
+    elif grammar.intents is None and eval_:
+        print("the eval needs intents.yaml for the matcher by meaning (--no-intents runs the rules alone)",
+              file=sys.stderr)
+        return 2
     elif grammar.intents:
         try:
             grammar.intents.load()
-        except Exception as e:  # noqa: BLE001  no model: the rules alone decide
+        except Exception as e:  # noqa: BLE001  no model: the rules alone decide, but the eval says it can't run
+            if eval_:
+                print(f"the matcher by meaning can't load ({e}), so the cases that need it can't run; "
+                      "--no-intents runs the rules alone", file=sys.stderr)
+                return 2
             print(f"(by rule alone: {e})")
             grammar.intents = None
-    if args.cmd == "eval":
-        evaluate(grammar)
-        return
+    if eval_:
+        right, tried, ran = evaluate(grammar)
+        if right < tried or ran:
+            print(f"FAILED: {tried - right} of {tried} commands wrong, {ran} speech lines would run a command",
+                  file=sys.stderr)
+            return 1
+        return 0
     grammar = sampled(grammar)
+    print("(read against made-up sample state, s2t/slots.py SAMPLE: its notes, windows and tracker companies, "
+          "something said before, and a result of vimBot's; the scribe reads against this computer's)")
     line = args.line if args.line.startswith(" ") else " " + args.line  # the server's lines start with a space
     print(f"canonical: {canonical(line).strip()!r}")
     cmds = grammar.trailing(line)
@@ -682,14 +700,15 @@ def main(argv=None):
             print("-> speech")
 
 
-def load(path=None, intents_path=None, local=False):
+def load(path=None, intents_path=None, local=False, learned=True):
     """(actions.yaml's config, its Grammar). intents.yaml's matcher comes along, unloaded: Grammar.intents.start()
     loads its model; without it, or without the package, the rules alone decide. local=True, as the scribe has it,
     reads local.yaml on top of the settings (s2t/config.py); a file's path reads that file instead, as the tests and
     the eval read EXAMPLE; False reads actions.yaml alone. A command for one of OWN_TOOLS whose section the settings
     lack stays, as a rule here and as an intent in intents.yaml, so that a line is read as on the author's computer,
     but isn't set up (Grammar.unset, Intents.unset): a line read as it is no command, and vimBot's model is never
-    offered it."""
+    offered it. learned=False leaves the phrases learned on this computer (intents.local.yaml) out of the matcher, as
+    the eval does."""
     path = path or os.path.join(ROOT, "actions.yaml")
     with open(path, encoding="utf-8") as f:
         config = yaml.safe_load(f) or {}
@@ -705,7 +724,7 @@ def load(path=None, intents_path=None, local=False):
     intents_path = intents_path or os.path.join(ROOT, "intents.yaml")
     if os.path.exists(intents_path):
         from s2t.intents import Intents
-        intents = Intents(intents_path, extra=[f for f in [local_tools.intents_file(config)] if f])
+        intents = Intents(intents_path, extra=[f for f in [local_tools.intents_file(config)] if f], learned=learned)
         intents.unset = {name for name, intent in intents.intents.items()
                          if (intent.get("rule") or {}).get("do") in unset}
         slots = Slots(list(intents.intents.values()))
@@ -713,4 +732,4 @@ def load(path=None, intents_path=None, local=False):
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

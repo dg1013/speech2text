@@ -93,9 +93,10 @@ class MatchTest(unittest.TestCase):
 
     def test_the_evaluation_set_meets_its_targets(self):
         out = io.StringIO()
-        right, n_pos, ran, asked = module.evaluate(loaded(), out=out)
-        self.assertGreaterEqual(right / n_pos, 0.9, out.getvalue())
-        self.assertEqual(ran, 0, out.getvalue())
+        result = module.evaluate(loaded(), out=out)
+        self.assertGreaterEqual(result.right / result.positives, module.TARGET, out.getvalue())
+        self.assertEqual(result.ran, 0, out.getvalue())
+        self.assertTrue(result.met)
 
 
 if __name__ == "__main__":

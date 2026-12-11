@@ -1,0 +1,81 @@
+# A held-out set for s2t/intents.py (`python -m s2t.intents eval --set heldout`): phrases written after the thresholds
+# (RUN, ASK, MARGIN) and the examples in intents.yaml were settled, and never used to change either. Keep it that way:
+# a phrase from here that is added to intents.yaml, or a threshold moved because of a result here, makes this set
+# another development set. tests/intents_eval.yaml is the development set the thresholds were tuned on.
+#
+# Only the commands that work in a fresh checkout are here (the scribe, typing into Windows, the notebook, files):
+# none of the author's own tools. Like the development set, the positives are phrases the rules in actions.yaml don't
+# take, so only the matcher by meaning sees them, and none is an example of intents.yaml (tests/test_eval_cli.py
+# checks both). The negatives are ordinary sentences, as if said after "computer". Everything here is made up.
+positives:
+  - {say: "you can stop listening now", intent: scribe/stop}
+  - {say: "end this recording session", intent: scribe/stop}
+  - {say: "that's all, shut off the microphone", intent: scribe/stop}
+  - {say: "give me a paragraph break here", intent: scribe/paragraph}
+  - {say: "move on to the next paragraph", intent: scribe/paragraph}
+  - {say: "start typing whatever I say", intent: scribe/dictation_on}
+  - {say: "switch dictation on", intent: scribe/dictation_on}
+  - {say: "no more typing my words", intent: scribe/dictation_off}
+  - {say: "switch dictation off", intent: scribe/dictation_off}
+  - {say: "put the last sentence on the clipboard", intent: windows/copy_last}
+  - {say: "grab that last line for me", intent: windows/copy_last}
+  - {say: "key in see you tomorrow", intent: windows/type, text: "see you tomorrow"}
+  - {say: "fill in thanks for the update", intent: windows/type, text: "thanks for the update"}
+  - {say: "jot this down, the printer needs toner", intent: notebook/journal, text: "the printer needs toner"}
+  - {say: "log in my journal that the run felt easy", intent: notebook/journal, text: "the run felt easy"}
+  - {say: "remember for me that the gate code changed", intent: notebook/journal, text: "the gate code changed"}
+  - {say: "the groceries note needs oat milk", intent: notebook/add}
+  - {say: "the contacts note should get the electrician's number", intent: notebook/add}
+  - {say: "append fix the gutter to the chores list", intent: notebook/add}
+  - {say: "keep notes of the design review for me", intent: notebook/take, text: "the design review"}
+  - {say: "open a fresh note for the book club", intent: notebook/take, text: "the book club"}
+  - {say: "I want to take notes for the reading group", intent: notebook/take, text: "the reading group"}
+  - {say: "close this note now", intent: notebook/end}
+  - {say: "we're done with this note", intent: notebook/end}
+  - {say: "I'm finished taking notes", intent: notebook/end}
+  - {say: "I'd like to read the groceries note", intent: notebook/open}
+  - {say: "what did I write in my book club notes", intent: notebook/open}
+  - {say: "bring up today's journal page", intent: notebook/open}
+  - {say: "what notes have I got", intent: notebook/list}
+  - {say: "tell me which notes I keep", intent: notebook/list}
+  - {say: "how many notes have I saved", intent: notebook/list}
+  - {say: "show me my recent files", intent: files/choose}
+  - {say: "which documents did I use lately", intent: files/choose}
+  - {say: "work with the travel budget file", intent: files/named}
+  - {say: "pick the file named lease agreement", intent: files/named, text: "lease agreement"}
+  - {say: "I want the file dialog", intent: files/dialog}
+  - {say: "let me browse for a file myself", intent: files/dialog}
+  - {say: "stop using that file", intent: files/forget}
+  - {say: "clear the chosen file", intent: files/forget}
+
+negatives:
+  - The recording studio closes at nine.
+  - She paused before the next paragraph of her speech.
+  - Dictation was part of our French homework.
+  - I copied the recipe from my grandmother's book.
+  - He typed his password wrong three times.
+  - My journal from last summer is in the attic.
+  - The grocery store ran out of oat milk.
+  - We took turns taking notes at the meeting.
+  - That note in the margin was hard to read.
+  - The list of guests keeps getting longer.
+  - The files were delivered by courier.
+  - She chose the blue folder for the documents.
+  - The forgotten umbrella is still at the office.
+  - The window in the kitchen is stuck.
+  - Stop by the bakery if you have time.
+  - Let's start the next chapter tomorrow.
+  - The clipboard on the wall holds the rota.
+  - He ended the call without saying goodbye.
+  - The paragraph about costs was too long.
+  - Our notes app at work keeps crashing.
+  - I need to pick a new phone plan.
+  - The microphone at the conference was too quiet.
+  - The last line of the poem rhymes.
+  - The book club meets on Thursdays.
+  - Write the date at the top of the page.
+  - Remind the kids to feed the cat.
+  - The printer jammed again this morning.
+  - We listened to the whole album twice.
+  - My brother keeps a diary of his runs.
+  - The design review went better than expected.

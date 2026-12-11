@@ -10,7 +10,10 @@ Scores (cosine, 0..1): at RUN or more, and MARGIN above the runner-up intent, th
 RUN the scribe asks "Did you mean ...?"; below, it is no command, and vimBot's model may be asked (s2t/guess.py).
 Confirmed matches you agree to save (the scribe asks), and spoken corrections, are added to intents.local.yaml, read
 along with intents.yaml. `python -m s2t.intents test "phrase"` shows the nearest
-intents with their scores; `eval` runs tests/intents_eval.yaml; `add "phrase" intent` teaches by hand.
+intents with their scores; `eval` runs tests/intents_eval.yaml, the development set the thresholds were tuned on, and
+`eval --set heldout` tests/intents_heldout.yaml, phrases never used for tuning; either exits 1 when it misses its
+targets (TARGET of the positives right, no negative run) and 2 when the model can't load. Neither reads the phrases
+learned on this computer. `add "phrase" intent` teaches by hand.
 
 The intents of a tool of the author's own that isn't set up on this computer (s2t/commands.py, OWN_TOOLS) stay in the
 index, so every phrase scores as it would on the author's computer, but they are never named or offered
@@ -19,6 +22,7 @@ index, so every phrase scores as it would on the author's computer, but they are
 The model loads in a thread (about 2 s and 300 MB), so the scribe doesn't wait for it: until it is ready, the
 regular expressions alone decide. Loading never goes online: the model is read from the Hugging Face cache.
 """
+import dataclasses
 import hashlib
 import os
 import re
@@ -35,6 +39,7 @@ LOCAL = os.path.join(ROOT, "intents.local.yaml")
 CACHE = os.path.expanduser("~/.cache/s2t/intents.npz")
 RUN, ASK, MARGIN = 0.70, 0.60, 0.08  # tuned with `python -m s2t.intents eval` (tests/intents_eval.yaml); a
 # plain sentence only gets here after the wake word
+TARGET = 0.9  # the evaluation sets' positives that must find their intent (s2t/intents.py eval)
 RUN_BARE = 0.85  # without the wake word (a recording's first line) only a near-certain match runs, and none asks
 FILLERS = re.compile(r"\b(?:u+m+|u+h+m*|e+r+m+|a+h+|h+m+|please|computer)\b[\s.,!?…]*", re.I)
 
@@ -152,8 +157,9 @@ class Index:
 
 
 class Intents:
-    def __init__(self, path=INTENTS, local=None, cache=CACHE, extra=()):
-        """extra: more intents files, read after this one: your own commands' (s2t/local_tools.py)."""
+    def __init__(self, path=INTENTS, local=None, cache=CACHE, extra=(), learned=True):
+        """extra: more intents files, read after this one: your own commands' (s2t/local_tools.py). learned=False
+        leaves out the phrases learned on this computer (intents.local.yaml), as the evaluations do."""
         self.path, self.cache = path, cache
         self.local = local or os.environ.get("S2T_INTENTS_LOCAL") or LOCAL  # the env var: tests keep out of the repo's
         with open(path, encoding="utf-8") as f:
@@ -165,7 +171,7 @@ class Intents:
                 self.intents.update({i["intent"]: i for i in (yaml.safe_load(f) or {}).get("intents", []) or []})
         self.unset = set()  # intents of tools not set up on this computer (s2t/commands.py): never named or offered
         self.learned = {}
-        if os.path.exists(self.local):
+        if learned and os.path.exists(self.local):
             with open(self.local, encoding="utf-8") as f:
                 self.learned = {k: list(v) for k, v in (yaml.safe_load(f) or {}).items()}
         self.model = None
@@ -326,41 +332,87 @@ class Intents:
 
 # --- the command line ---
 
-def evaluate(intents, path=os.path.join(ROOT, "tests", "intents_eval.yaml"), out=sys.stdout):
-    """Run the evaluation set; returns (positives right, positives, negatives run, negatives asked)."""
+SETS = {"dev": (os.path.join(ROOT, "tests", "intents_eval.yaml"), "development set: the thresholds were tuned on it"),
+        "heldout": (os.path.join(ROOT, "tests", "intents_heldout.yaml"), "held-out set: never used for tuning")}
+
+
+@dataclasses.dataclass
+class Result:
+    """An evaluation set's outcome. right: positives that found their intent (to run, or to ask about); wrong_run:
+    positives that would run another command; examples: positives that are word for word an example of intents.yaml,
+    which say nothing of phrases it hasn't seen; ran / asked: negatives that would run a command, or ask about one."""
+    right: int = 0
+    positives: int = 0
+    in_ask_band: int = 0
+    wrong_run: int = 0
+    wrong_text: int = 0
+    examples: int = 0
+    ran: int = 0
+    asked: int = 0
+    negatives: int = 0
+
+    @property
+    def met(self):
+        return self.right >= TARGET * self.positives and self.ran == 0
+
+    def __iter__(self):  # as evaluate() returned it before: (right, positives, ran, asked), for callers that unpack it
+        return iter((self.right, self.positives, self.ran, self.asked))
+
+    def __getitem__(self, i):
+        return tuple(self)[i]
+
+
+def examples_of(intents):
+    """Every example of every intent as the index holds it (normalized, {text} filled in)."""
+    found = set()
+    for intent in intents.intents.values():
+        fillings = [str(f) for f in intent.get("fillings", [])] or ["it"]
+        for example in intent.get("examples", []):
+            found.update(normalize(example.replace("{text}", f)) for f in fillings) if "{text}" in example \
+                else found.add(normalize(example))
+    return found
+
+
+def evaluate(intents, path=SETS["dev"][0], out=None, title=None):
+    """Run an evaluation set (the development one unless path names another); returns its Result."""
+    out = out or sys.stdout
     with open(path, encoding="utf-8") as f:
         data = yaml.safe_load(f)
-    right, asked, wrong_text, lines = 0, 0, 0, []
+    known = examples_of(intents)
+    r, lines = Result(), []
     for case in data.get("positives", []):
+        r.positives += 1
         found = intents.match(case["say"])
         got = found[0] if found else None
         ok = got == case["intent"]
-        right += ok
-        asked += bool(found and found[2] == "ask")
+        r.right += ok
+        r.in_ask_band += bool(found and found[2] == "ask")
+        r.wrong_run += bool(found and not ok and found[2] == "run")
+        r.examples += normalize(case["say"]) in known
         text = normalize(intents.argument_of(case["say"], case["intent"])) if ok else ""
-        if ok and case.get("text") and normalize(case["text"]) != text:
-            wrong_text += 1
         mark = "ok " if ok else "XX "
         lines.append(f"  {mark} {case['say'][:60]:60} -> {got or '-'} {found[1]:.2f} {found[2]}" if found
                      else f"  {mark} {case['say'][:60]:60} -> - (nearest {intents.nearest(case['say'], 1)})")
         if ok and case.get("text") and normalize(case["text"]) != text:
+            r.wrong_text += 1
             lines.append(f"        argument: wanted {case['text']!r}, got {text!r}")
-    ran, neg_asked = 0, 0
     for sentence in data.get("negatives", []):
+        r.negatives += 1
         found = intents.match(sentence)
         if found:
-            (ran if found[2] == "run" else neg_asked)
             if found[2] == "run":
-                ran += 1
+                r.ran += 1
             else:
-                neg_asked += 1
+                r.asked += 1
             lines.append(f"  !! negative taken as {found[0]} {found[1]:.2f} {found[2]}: {sentence}")
-    n_pos, n_neg = len(data.get("positives", [])), len(data.get("negatives", []))
     out.write("\n".join(lines) + "\n")
-    out.write(f"positives: {right}/{n_pos} right ({100 * right / max(n_pos, 1):.0f}%), {asked} in the ask band, "
-              f"{wrong_text} with the argument cut wrong\n")
-    out.write(f"negatives: {ran}/{n_neg} would run, {neg_asked} would ask\n")
-    return right, n_pos, ran, neg_asked
+    if title:
+        out.write(f"{title}\n")
+    out.write(f"positives: {r.right}/{r.positives} right ({100 * r.right / max(r.positives, 1):.0f}%), "
+              f"{r.in_ask_band} in the ask band, {r.wrong_run} would run another command, {r.wrong_text} with the "
+              f"argument cut wrong; {r.examples} are examples of intents.yaml word for word\n")
+    out.write(f"negatives: {r.ran}/{r.negatives} would run, {r.asked} would ask\n")
+    return r
 
 
 def main(argv=None):
@@ -369,19 +421,26 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("test", help="the nearest intents for a phrase")
     t.add_argument("phrase")
-    sub.add_parser("eval", help="run tests/intents_eval.yaml")
+    e = sub.add_parser("eval", help="run an evaluation set: exit 1 if it misses its targets, 2 if the model can't load")
+    e.add_argument("--set", choices=sorted(SETS), default="dev",
+                   help="dev: tests/intents_eval.yaml, the thresholds' tuning set (the default); heldout: "
+                        "tests/intents_heldout.yaml, never tuned on")
     a = sub.add_parser("add", help="teach a phrase as an example of an intent")
     a.add_argument("phrase")
     a.add_argument("intent")
     sub.add_parser("list", help="the intents and how many examples each has")
     args = ap.parse_args(argv)
-    intents = Intents()
+    intents = Intents(learned=args.cmd != "eval")  # an evaluation reads the repo's examples only
     if args.cmd == "list":
         for name, intent in intents.intents.items():
             n = len(intent.get("examples", [])) + len(intents.learned.get(name, []))
             print(f"  {name:24} {n:3} examples  {intent.get('label', '')}")
         return
-    intents.load()
+    try:
+        intents.load()
+    except Exception as e:  # noqa: BLE001  no model, no package: say so, rather than a traceback
+        print(f"the matcher by meaning can't load {intents.model_name}: {e}", file=sys.stderr)
+        return 2
     if args.cmd == "test":
         found = intents.match(args.phrase)
         print(f"normalized: {normalize(args.phrase)!r}")
@@ -392,10 +451,15 @@ def main(argv=None):
         else:
             print("-> no command")
     elif args.cmd == "eval":
-        evaluate(intents)
+        path, title = SETS[args.set]
+        result = evaluate(intents, path, title=f"{os.path.relpath(path, ROOT)}, the {title}")
+        if not result.met:
+            print(f"FAILED: the target is {TARGET:.0%} of the positives right and no negative run", file=sys.stderr)
+            return 1
+        return 0
     elif args.cmd == "add":
         print("learned" if intents.learn(args.phrase, args.intent) else "already known, or no such intent")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
