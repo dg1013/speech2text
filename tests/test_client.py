@@ -1,5 +1,13 @@
+import asyncio
+import json
+import types
 import unittest
+from unittest import mock
 
+import websockets.exceptions
+
+from s2t import client as client_module
+from s2t.capture import BYTES_PER_SECOND, Capture, Evicted
 from s2t.client import LiveClient, Lines, after
 
 
@@ -186,3 +194,115 @@ class EndLineTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeServer:
+    """The live server as the client sees it, one connection at a time: the config message, then whatever the test
+    sends as the server's messages; the audio the client sends is kept, and each send can be made slow."""
+
+    def __init__(self):
+        self.connections = []
+
+    def connect(self, url, **kwargs):
+        ws = FakeConnection(self)
+        self.connections.append(ws)
+        return ws
+
+
+class FakeConnection:
+    def __init__(self, server):
+        self.server, self.sent, self.closed = server, [], False
+        self.messages = asyncio.Queue()
+        self.slow = None  # an Event each send waits for, when set
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        self.closed = True
+
+    async def recv(self):
+        return json.dumps({"type": "config", "useAudioWorklet": True})
+
+    async def send(self, data):
+        self.sent.append(data)
+        if self.slow is not None:
+            await self.slow.wait()
+        if data == b"":  # the end of the audio: the server's last line, then it stops
+            self.messages.put_nowait(json.dumps({"type": "snapshot",
+                                                 "lines": [speech(" Hello.", "0:00:00.50", "0:00:01.00")]}))
+            self.messages.put_nowait(json.dumps({"type": "ready_to_stop"}))
+
+    async def close(self):
+        self.closed = True
+        self.messages.put_nowait(None)
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        msg = await self.messages.get()
+        if msg is None:
+            raise StopAsyncIteration
+        return msg
+
+
+class EvictedTest(unittest.TestCase):
+    """A sender that falls behind the audio memory keeps: it never sends other audio in its place, doesn't spin, and
+    the next connection starts at the oldest audio kept with its times offset from there."""
+
+    def test_a_slow_sender_starts_again_from_the_oldest_audio_kept(self):
+        heard = bytearray()  # everything captured, to check what was sent against
+
+        def add(cap, seconds):
+            frame = bytes((len(heard) + i) % 251 for i in range(int(seconds * BYTES_PER_SECOND)))
+            heard.extend(frame)
+            cap._add(frame, None)
+
+        async def go():
+            cap = Capture(keep=1.0)
+            cap.trim = 0  # trim every frame: memory holds one second
+            server = FakeServer()
+            final, news = [], []
+            client = LiveClient("ws://127.0.0.1:8001/asr", cap, on_final=final.append, on_status=news.append)
+            add(cap, 1.0)
+            fake = types.SimpleNamespace(connect=server.connect, exceptions=websockets.exceptions)
+            with mock.patch.object(client_module, "websockets", fake):
+                running = asyncio.create_task(client.run())
+                while not server.connections or not server.connections[0].sent:
+                    await asyncio.sleep(0)
+                first = server.connections[0]
+                first.slow = asyncio.Event()  # the server stops reading...
+                await asyncio.sleep(0.01)
+                add(cap, 3.0)  # ...while three seconds more are captured, and the oldest go
+                first.slow.set()
+                for _ in range(200):
+                    if len(server.connections) > 1:
+                        break
+                    await asyncio.sleep(0.01)
+                second = server.connections[1]
+                cap.done = True
+                cap._arrived.set()
+                await asyncio.wait_for(running, 5)
+            return cap, server, first, second, final, news
+
+        cap, server, first, second, final, news = asyncio.run(go())
+        self.assertTrue(first.closed)
+        sent = b"".join(first.sent)
+        self.assertEqual(sent, bytes(heard[:len(sent)]))  # only the audio from the start, in order
+        resent = b"".join(second.sent)
+        self.assertEqual(resent, bytes(heard[cap.base:]))  # the next connection: from the oldest kept on
+        self.assertTrue(any("fell behind" in n for n in news), news)
+        self.assertTrue(any("older than memory" in n for n in news), news)
+        (seg,) = final
+        self.assertAlmostEqual(seg["start"], cap.base / BYTES_PER_SECOND + 0.5)  # in the capture's time
+
+    def test_reading_audio_older_than_memory_raises(self):
+        cap = Capture(keep=1.0)
+        cap.trim = 0
+        cap._add(b"\1\0" * BYTES_PER_SECOND, None)  # two seconds
+        self.assertEqual(cap.base, BYTES_PER_SECOND)
+        with self.assertRaises(Evicted) as gone:
+            cap.read(10)
+        self.assertAlmostEqual(gone.exception.lost, (BYTES_PER_SECOND - 10) / BYTES_PER_SECOND)
+        self.assertEqual(len(cap.read(cap.base)), BYTES_PER_SECOND // 2)

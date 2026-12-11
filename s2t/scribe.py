@@ -16,7 +16,8 @@ leaves the wake word to the transcript alone.
 
 usage: python -m s2t.scribe [--url ws://127.0.0.1:8001/asr] [--start-server] [--notes DIR] [--pause 3] [--idle]
        [--api-port 8765] [--actions actions.yaml] [--input FILE] [--no-spotter]
-With --input a file stands in for the microphone, and the scribe quits when it ends.
+With --input a file stands in for the microphone, and the scribe quits when it ends; its exit status is 1 when the
+file couldn't be read or the server never finished (what was final is saved all the same).
 """
 import argparse
 import asyncio
@@ -278,30 +279,44 @@ class Scribe:
         await asyncio.wait({rec.capturing, rec.transcribing}, return_when=asyncio.FIRST_COMPLETED)
         failed = rec.transcribing.done() and not rec.transcribing.cancelled() and rec.transcribing.exception()
         if failed:
-            self.failed = failed if self.args.input else None  # the exit status of an --input run
+            self._fail(f"lost the server: {failed}")
             self.view.note(f"lost the server: {failed}")
         elif rec.capture.error:
+            self._fail(f"the audio input failed: {rec.capture.error}")
             self.view.note(f"audio input stopped: {rec.capture.error}")
         if self.rec is rec:
             await self.stop("the audio ended" if self.args.input else "recording stopped")
         if self.args.input and self.rec is None:  # not after "new note", which carries on through the file
             self.quit.set()
 
+    def _fail(self, why):
+        """What stopped an --input run, which then exits with a failing status (the first reason is kept). A run of the
+        microphone has none: it waits for the next recording."""
+        if self.args.input and self.failed is None:
+            self.failed = why
+
     async def _finish(self, rec):
         self._finishing.add(rec)
         quitting = asyncio.create_task(self.quit_now.wait())
         try:
             await rec.capturing
-            if self.server.loading:  # the server's last words can't start before the server does
-                self.view.note("waiting for the live server to load")
-                loaded = asyncio.create_task(self.server.loaded())
-                await asyncio.wait({loaded, quitting}, return_when=asyncio.FIRST_COMPLETED)
-                loaded.cancel()
-            done, _ = await asyncio.wait({rec.transcribing, quitting}, timeout=self.args.finish_timeout,
-                                         return_when=asyncio.FIRST_COMPLETED)
+            if rec.capture.error and not rec.capture.head:  # no audio came at all: nothing for the server to finish
+                rec.transcribing.cancel()
+                done = {rec.transcribing}
+            else:
+                if self.server.loading:  # the server's last words can't start before the server does
+                    self.view.note("waiting for the live server to load")
+                    loaded = asyncio.create_task(self.server.loaded())
+                    await asyncio.wait({loaded, quitting}, return_when=asyncio.FIRST_COMPLETED)
+                    loaded.cancel()
+                done, _ = await asyncio.wait({rec.transcribing, quitting}, timeout=self.args.finish_timeout,
+                                             return_when=asyncio.FIRST_COMPLETED)
             if rec.transcribing not in done:
                 rec.transcribing.cancel()
                 self.view.note("the server didn't finish; the note has everything that was final")
+                if quitting not in done:
+                    self._fail(f"the live server didn't finish within {self.args.finish_timeout:g} s (the note has "
+                               "everything that was final)")
         finally:
             quitting.cancel()
             if rec.spotting:  # done already, unless its model never loaded
@@ -456,6 +471,8 @@ def main():
     args = ap.parse_args()
     if not os.path.isfile(args.actions):
         sys.exit(f"scribe: there is no {args.actions} (the spoken commands; --actions points elsewhere)")
+    if args.input and not os.path.isfile(args.input):
+        sys.exit(f"scribe: there is no audio file {args.input}")
     config.offline()
     if not args.input:  # a file for the microphone is a test or a replay: not use worth counting (s2t/usage.py)
         usage.start()

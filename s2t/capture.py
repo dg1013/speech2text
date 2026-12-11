@@ -20,6 +20,17 @@ import numpy as np
 RATE = 16000
 BYTES_PER_SECOND = RATE * 2  # s16le mono
 FRAME = BYTES_PER_SECOND // 10  # 100 ms
+TRIM = 60 * BYTES_PER_SECOND  # memory is trimmed back to `keep` once it holds this much more (a minute at a time)
+NO_FFMPEG = "ffmpeg isn't installed or isn't on PATH (on Ubuntu or WSL: sudo apt install ffmpeg)"
+
+
+class Evicted(Exception):
+    """Audio asked for is older than memory keeps: a reader fell more than `keep` seconds behind."""
+
+    def __init__(self, pos, base):
+        self.pos, self.base = pos, base
+        self.lost = (base - pos) / BYTES_PER_SECOND  # seconds of it gone
+        super().__init__(f"{self.lost:.1f} s of audio after {pos / BYTES_PER_SECOND:.1f} s are no longer in memory")
 
 
 def ffmpeg_command(source=None, offset=0.0):
@@ -38,6 +49,7 @@ class Capture:
     def __init__(self, wav_path=None, source=None, keep=600.0, offset=0.0):
         self.wav_path, self.source, self.offset = wav_path, source, offset
         self.keep = int(keep * BYTES_PER_SECOND)
+        self.trim = TRIM
         self.buf = bytearray()
         self.base = 0  # position of buf[0]
         self.head = 0  # bytes captured so far
@@ -54,46 +66,60 @@ class Capture:
         return self.head / BYTES_PER_SECOND
 
     async def run(self):
-        """Capture until stop(), the end of the input file, or ffmpeg failing (then .error says why)."""
-        wav = None
-        if self.wav_path:
-            wav = wave.open(self.wav_path, "wb")
-            wav.setnchannels(1)
-            wav.setsampwidth(2)
-            wav.setframerate(RATE)
-        # own session: Ctrl+C reaches the scribe, which then stops ffmpeg itself
-        self._proc = await asyncio.create_subprocess_exec(
-            *ffmpeg_command(self.source, self.offset), stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-            start_new_session=True)
+        """Capture until stop(), the end of the input file, or ffmpeg failing (then .error says why). However it ends,
+        audio.wav is closed and whoever waits for audio (started, wait()) is told it is over."""
+        wav, ended = None, False  # ended: ffmpeg closed its output, so it is exiting by itself
         try:
+            if self.wav_path:
+                wav = wave.open(self.wav_path, "wb")
+                wav.setnchannels(1)
+                wav.setsampwidth(2)
+                wav.setframerate(RATE)
+            try:  # own session: Ctrl+C reaches the scribe, which then stops ffmpeg itself
+                self._proc = await asyncio.create_subprocess_exec(
+                    *ffmpeg_command(self.source, self.offset), stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE, start_new_session=True)
+            except FileNotFoundError:
+                self.error = NO_FFMPEG
+                return
+            except OSError as e:
+                self.error = f"ffmpeg couldn't start: {e}"
+                return
             while True:
                 try:
                     frame = await self._proc.stdout.readexactly(FRAME)
                 except asyncio.IncompleteReadError as end:
+                    ended = True
                     frame = end.partial[:len(end.partial) // 2 * 2]
                     if frame:
                         self._add(frame, wav)
                     break
                 self._add(frame, wav)
         finally:
-            if self._proc.returncode is None:
-                self._proc.terminate()
-            err = (await self._proc.stderr.read()).decode(errors="replace").strip()
-            code = await self._proc.wait()
-            if code != 0 and not self.stopping:  # a file ends with 0; the microphone only ends when stopped
-                self.error = err.splitlines()[-1] if err else f"ffmpeg exited with {code}"
-            if wav:
-                wav.close()
-            self.done = True
-            self.started.set()
-            self._arrived.set()
+            try:
+                if self._proc is not None:
+                    # Only an ffmpeg still at work is told to stop. A signal to one that is just exiting can lose its
+                    # exit status: sending it first looks whether the process is gone, which takes the status, and
+                    # asyncio then reports 255 for a file that was played to its end.
+                    if not ended and self._proc.returncode is None:
+                        self._proc.terminate()
+                    err = (await self._proc.stderr.read()).decode(errors="replace").strip()
+                    code = await self._proc.wait()
+                    if code != 0 and not self.stopping:  # a file ends with 0; the microphone only ends when stopped
+                        self.error = err.splitlines()[-1] if err else f"ffmpeg exited with {code}"
+            finally:
+                if wav:
+                    wav.close()
+                self.done = True
+                self.started.set()
+                self._arrived.set()
 
     def _add(self, frame, wav):
         if wav:
             wav.writeframes(frame)  # patches the header each time, so the file stays readable after a crash
         self.buf += frame
         self.head += len(frame)
-        if len(self.buf) > self.keep + 60 * BYTES_PER_SECOND:  # trim a minute at a time, not every frame
+        if len(self.buf) > self.keep + self.trim:  # trim a minute at a time, not every frame
             cut = len(self.buf) - self.keep
             del self.buf[:cut]
             self.base += cut
@@ -103,7 +129,10 @@ class Capture:
         self._arrived.clear()
 
     def read(self, pos, limit=BYTES_PER_SECOND // 2):
-        """Up to limit bytes from position pos on; pos must not be older than .base, the oldest kept."""
+        """Up to limit bytes from position pos on. Evicted when pos is older than .base, the oldest kept: what was
+        there is gone from memory (it is in audio.wav)."""
+        if pos < self.base:
+            raise Evicted(pos, self.base)
         start = pos - self.base
         return bytes(self.buf[start:start + limit])
 

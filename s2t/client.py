@@ -6,11 +6,12 @@ new_lines replacing everything after the lines that stayed the same, n_lines in 
 another speech line follows it (the server starts a new line only when speech resumes after a pause), or when the
 stream ends. Silence lines (speaker -2) separate, and they are timed right where speech lines are not: the line
 after a pause can carry the time the pause began, so a segment starts no earlier than the silence before it ends.
-If the connection drops, for example because the server
-restarted, the client reconnects with backoff and resends the audio from shortly before speech resumed after the
-last final segment, so words that weren't final yet are transcribed again instead of lost. (Not from the segment's
-end: the server's end time can fall inside the last word, and Whisper turns that scrap into a word like "you" and
-then writes the rest of the session in lower case without punctuation.)
+If the connection drops, for example because the server restarted, or the sending falls so far behind that the audio
+it would send next is no longer in memory (Capture keeps the last ten minutes), the client reconnects with backoff
+and resends the audio from shortly before speech resumed after the last final segment, so words that weren't final
+yet are transcribed again instead of lost. (Not from the segment's end: the server's end time can fall inside the
+last word, and Whisper turns that scrap into a word like "you" and then writes the rest of the session in lower case
+without punctuation.)
 
 Whisper's timestamp tokens sometimes leak into the server's text (<|29.90|>, near the end of its 30 s window);
 they are removed here. When the stream ends, the server's last decode can invent a word in the silence ("And",
@@ -34,7 +35,7 @@ import re
 
 import websockets
 
-from s2t.capture import BYTES_PER_SECOND
+from s2t.capture import BYTES_PER_SECOND, Evicted
 
 SPECIAL_TOKEN = re.compile(r"<\|[^|<>]*\|>")
 LEAD_IN = 0.5  # seconds of the pause resent before speech resumes
@@ -124,6 +125,7 @@ class LiveClient:
         self._settled = {}  # wait level -> ((connection, line number), text) of the last line handed to on_settled
         self._latest = None  # (lines, offset, buffer) of the open connection's latest update, for end_line()
         self._cuts = {}  # (connection, line number) -> (letters() of the line as end_line() made it final, when)
+        self._evicted = None  # the Evicted that ended the sending of the connection, which then starts over
 
     async def run(self):
         """Until the capture has ended and the server has finished its last words."""
@@ -135,6 +137,8 @@ class LiveClient:
                     if await self._session(ws):
                         return
                     reason = "the server closed the connection"
+            except Evicted as e:  # the times of a new connection start at the oldest audio kept, and stay right
+                reason = f"sending fell behind: {e}; starting again from the oldest audio kept"
             except websockets.exceptions.ConnectionClosed as e:
                 reason = f"lost the connection to the server ({type(e).__name__})"
             except (OSError, websockets.exceptions.WebSocketException) as e:
@@ -252,12 +256,23 @@ class LiveClient:
             self._latest = None
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
+        if self._evicted:  # the sender closed the connection: what it would send next was gone from memory
+            evicted, self._evicted = self._evicted, None
+            raise evicted
         return False
 
     async def _send(self, ws, pos):
+        """The capture's audio from pos on. The server's times count from where the connection began, so audio can't
+        be skipped within a connection: once what comes next is no longer in memory, the connection is closed, and
+        the next begins at the oldest audio kept (_session), its times offset from there."""
         cap = self.capture
         while True:
-            data = cap.read(pos)
+            try:
+                data = cap.read(pos)
+            except Evicted as e:
+                self._evicted = e
+                await ws.close()
+                return
             if data:
                 await ws.send(data)
                 pos += len(data)
