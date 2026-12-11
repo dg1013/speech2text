@@ -108,8 +108,12 @@ class TypesTest(unittest.TestCase):
         self.assertEqual(self.find("task_title", "send Frostline the contract by Friday"), (FOUND, "send the contract"))
         self.assertEqual(self.find("task_title", "call them back"), (FOUND, "call them back"))
         self.assertEqual(self.find("task_title", "by Friday")[0], MISSING)
-        self.assertEqual(self.find("task_title", "what is the delivery date")[0], IMPOSSIBLE)
-        self.assertIn("is a question, not a task", self.why)
+        for question in ("what is the delivery date", "did the parcel come", "do we need a permit", "the red one?"):
+            self.assertEqual(self.find("task_title", question)[0], IMPOSSIBLE, question)
+            self.assertIn("is a question, not a task", self.why)
+        for task in ("write the report", "find the receipt", "design the poster", "do the dishes", "have the car washed",
+                     "when the parcel comes, sign for it"):
+            self.assertEqual(self.find("task_title", task), (FOUND, task))
         self.assertEqual(self.find("task_title", " ".join(["word"] * 20))[0], FOUND)
         self.assertEqual(self.find("task_title", " ".join(["word"] * 21))[0], IMPOSSIBLE)
         self.assertIn("21 words are more like words said than a task", self.why)

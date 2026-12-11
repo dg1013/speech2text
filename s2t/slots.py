@@ -85,13 +85,12 @@ UNNAMED = {"target", "unknown"}  # types a reading's description leaves out; you
 NOTHING = {"unknown"}  # types whose impossible value is "nothing to <the command>"; likewise
 READING_CHECKS = []  # checks of a whole reading, (reading, its slots) -> None, after its slots: your own commands' package
 # may add some
-# how a question opens, as it is reported: a question word, an auxiliary, an imperative ("tell me", "describe", also
-# "to describe"), or what it was about: a task's title that reads as one is a question, not a task
+# a task's title that opens as a question ("what is the delivery date", "did the parcel come"), or ends with a question
+# mark, is one, not a task; "do the dishes" and "have the car washed" are tasks
 QUESTION = re.compile(
-    r"^(?:what|why|how|when|where|which|who|whom|whose|whether|if|can|could|would|will|do|does|did|have|has|had|are|is"
-    r"|was|were|should|may|might|shall|am|about|regarding|(?:to\s+)?(?:tell|describe|explain|walk|design|implement"
-    r"|write|give|talk|name|list|compare|estimate|solve|discuss|share|suppose|imagine|show|draw|build|define|code"
-    r"|debug|optimi[sz]e|find|calculate|derive|reverse|sort|prove))\b|\?\s*$", re.I)
+    r"^(?:what|why|how|where|which|who|whom|whose|whether|can|could|would|will|does|did|has|had|are|is|was|were|should"
+    r"|may|might|shall|am|(?:do|have)\s+(?:i|you|we|they)|when\s+(?:is|are|was|were|do|does|did|will|can|could|should"
+    r"|would))\b|\?\s*$", re.I)
 
 
 @dataclass
