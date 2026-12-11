@@ -45,6 +45,10 @@ cleanup() {  # keep the logs only when something failed
 
 echo "smoke: preset=$PRESET port=$PORT audio=${AUDIO#"$ROOT"/} $*"
 [ -s "$AUDIO" ] || { echo "no audio file: $AUDIO" >&2; exit 2; }
+case "$AUDIO" in
+  "$ROOT"/server/*)  # one of the repo's clips: the reviewed file, and plain audio, or it isn't played (s2t/clips.py)
+    "$S2T_BIN/python" -I "$ROOT/s2t/clips.py" check "$AUDIO" || { echo "smoke: not played" >&2; exit 2; } ;;
+esac
 if ss -ltnH "sport = :$PORT" | grep -q .; then
   echo "port $PORT is already in use; pick another with SMOKE_PORT" >&2
   exit 2

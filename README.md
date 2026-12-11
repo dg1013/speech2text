@@ -112,8 +112,9 @@ python -m s2t.intents eval
 - On the author's computer, one command sends something off it: "Computer, check suitability for … using the
   resume …" opens Claude Code, which runs in the cloud, so that resume and the job's posting are sent to it.
 
-`server/warmup.wav`, which warms the live server up, is a sentence spoken by Windows' built-in voice Microsoft Zira
-Desktop, made on this computer on 2026-11-29.
+The clips in `server/` were spoken on this computer by voices of the open speech model Kokoro-82M, from the words
+written in `scripts/make_clips.sh`: the demo's three on 2026-12-10, and `warmup.wav`, which warms the live server up,
+on 2026-12-11.
 
 ## Licence
 

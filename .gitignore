@@ -16,6 +16,9 @@ profiles/
 *.opus
 *.webm
 !server/warmup.wav
+!server/demo.wav
+!server/demo-bella.wav
+!server/demo-puck.wav
 
 # model weights (LoRA adapters, fine-tunes, ONNX models); adapters/<speaker>/adapter_config.json stays tracked
 models/

@@ -213,7 +213,11 @@ esac
 # Without it the first MLX inference kills the server with "There is no Stream(gpu, 1) in current thread".
 case " $* " in
   *" --warmup-file "*) ;;                                  # local clip instead of online
-  *) if [ -s "$HERE/warmup.wav" ]; then ARGS+=(--warmup-file "$HERE/warmup.wav")
+  *) if [ -s "$HERE/warmup.wav" ] && "$S2T_BIN/python" -I "$HERE/../s2t/clips.py" check "$HERE/warmup.wav"; then
+       ARGS+=(--warmup-file "$HERE/warmup.wav")  # the clip that was reviewed, and plain audio (s2t/clips.py)
+     elif [ -s "$HERE/warmup.wav" ]; then  # changed or replaced: not played
+       echo "[live.sh] $HERE/warmup.wav failed its check; starting without warmup" >&2
+       ARGS+=(--warmup-file "")
      else  # an empty --warmup-file skips warmup; leaving it out would download a clip from GitHub
        echo "[live.sh] $HERE/warmup.wav is missing; starting without warmup" >&2
        ARGS+=(--warmup-file "")

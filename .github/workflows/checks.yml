@@ -1,6 +1,9 @@
 # The checks that run without a GPU, a microphone or Windows. Each command fails the job on a regression: the unit
 # tests, the spoken-command regression set (by the rules alone, then with the matcher by meaning), and the matcher's
 # development set. The held-out set is printed for the record, not gated: tuning on it would stop it being held out.
+# The clips in server/ must be the files their checksums list, and a pull request that changes a binary file fails:
+# audio can't be reviewed as a diff, so a clip is rebuilt from its script by whoever maintains the repo. (A pull
+# request can change this file too; that change is text, and shows.)
 name: checks
 on:
   push:
@@ -26,6 +29,20 @@ jobs:
         run: python -m unittest discover tests
       - name: spoken-command regression set, rules alone
         run: python -m s2t.commands --no-intents eval
+      - name: the bundled clips are the files that were reviewed, and plain audio
+        run: python -m s2t.clips check server/*.wav
+      - name: a pull request brings no audio or other binary file (the clips are built by scripts/make_clips.sh)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          changed="$(git diff --numstat FETCH_HEAD HEAD | awk -F'\t' '$1 == "-" && $2 == "-" {print $3}')"
+          changed="$changed $(git diff --name-only FETCH_HEAD HEAD -- server/SHA256SUMS)"
+          if [ -n "${changed// /}" ]; then
+            echo "::error::This pull request changes: $changed. Audio, other binary files and the clips' checksums aren't taken from a pull request. Say what should change in scripts/make_clips.sh, and the clip is rebuilt from it."
+            exit 1
+          fi
 
   meaning:
     name: commands by meaning (all-MiniLM-L6-v2 on the CPU)
