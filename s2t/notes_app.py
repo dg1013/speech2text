@@ -14,8 +14,9 @@ lists the notes, newest first, shows the one chosen, searches them all, and foll
 recording's note grows on screen while you speak.
 
 It only reads: no request writes a note or starts a program. A request naming another host is refused, so a web page
-elsewhere can't reach it under a name that leads here, and a POST needs the X-S2T header, which a page elsewhere
-can't send without asking first. Asked to show a note (POST /api/show, as the scribe does), the pages open turn to it.
+elsewhere can't reach it under a name that leads here, so is one from another page (its Origin), and a POST needs the
+X-S2T header, which a page elsewhere can't send without asking first (s2t/guard.py, as for the scribe's control
+API). Asked to show a note (POST /api/show, as the scribe does), the pages open turn to it.
 It stops by itself once nothing has asked it anything for STOP_AFTER seconds.
 """
 import argparse
@@ -32,7 +33,7 @@ import urllib.request
 
 import yaml
 
-from s2t import launch
+from s2t import guard, launch
 from s2t.config import with_local
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -67,6 +68,13 @@ def relative(id_, depth):
     return 0 < len(parts) <= depth and all(p and not p.startswith(".") and "\\" not in p and "\0" not in p for p in parts)
 
 
+def inside(path, base):
+    """Whether a file, its links followed, is in the folder (its links followed too): a note that is a link to a file
+    elsewhere, or lies in a linked folder that leads elsewhere, isn't the folder's, and isn't listed, searched or
+    read."""
+    return os.path.realpath(path).startswith(os.path.realpath(base) + os.sep)
+
+
 def mark(text, words):
     """The text, escaped for HTML, with each of the words in it marked."""
     if not words:
@@ -91,23 +99,29 @@ class Store:
         self._md = markdown()
 
     def _notes(self):
-        """(kind, id, path) of every note."""
+        """(kind, id, path) of every note in its folder (inside): the same notes path() finds."""
+        for kind, id_, path, base in self._found():
+            if inside(path, base):
+                yield kind, id_, path
+
+    def _found(self):
+        """(kind, id, path, the folder it must be in) of every file that looks like a note."""
         for path in self._files(self.folder):
-            yield "notebook", os.path.basename(path)[:-3], path
+            yield "notebook", os.path.basename(path)[:-3], path, self.folder
         for path in self._files(self.journal):
             if DAY.fullmatch(os.path.basename(path)[:-3]):
-                yield "journal", os.path.basename(path)[:-3], path
+                yield "journal", os.path.basename(path)[:-3], path, self.folder  # journal/ is the notebook's
         for day in self._dirs(self.recordings):
             if DAY.fullmatch(day):
                 for session in self._dirs(os.path.join(self.recordings, day)):
                     note = os.path.join(self.recordings, day, session, "note.md")
                     if SESSION.fullmatch(session) and os.path.isfile(note):
-                        yield "recording", f"{day}/{session}", note
+                        yield "recording", f"{day}/{session}", note, self.recordings
         for path in self._files(self.offline):
-            yield "transcript", os.path.basename(path)[:-3], path
+            yield "transcript", os.path.basename(path)[:-3], path, self.offline
         for sub in self._dirs(self.offline):  # e.g. offline/english/
             for path in self._files(os.path.join(self.offline, sub)):
-                yield "transcript", f"{sub}/{os.path.basename(path)[:-3]}", path
+                yield "transcript", f"{sub}/{os.path.basename(path)[:-3]}", path, self.offline
 
     @staticmethod
     def _files(folder):
@@ -131,15 +145,14 @@ class Store:
         if kind == "notebook" and relative(id_, 1):
             base, path = self.folder, os.path.join(self.folder, id_ + ".md")
         elif kind == "journal" and DAY.fullmatch(id_):
-            base, path = self.journal, os.path.join(self.journal, id_ + ".md")
+            base, path = self.folder, os.path.join(self.journal, id_ + ".md")  # journal/ is the notebook's
         elif kind == "recording" and re.fullmatch(rf"{DAY.pattern}/{SESSION.pattern}", id_):
             base, path = self.recordings, os.path.join(self.recordings, id_, "note.md")
         elif kind == "transcript" and relative(id_, 2):
             base, path = self.offline, os.path.join(self.offline, id_ + ".md")
         else:
             return None
-        inside = os.path.realpath(path).startswith(os.path.realpath(base) + os.sep)
-        return path if inside and os.path.isfile(path) else None
+        return path if inside(path, base) and os.path.isfile(path) else None
 
     def text(self, path):
         stat = os.stat(path)
@@ -228,7 +241,8 @@ class State:
     """What the server keeps between requests."""
 
     def __init__(self, port):
-        self.hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}  # the names it answers to
+        self.port = port
+        self.hosts = guard.hosts(port)  # the names it answers to
         self.seen = time.monotonic()  # the last request
         self.show = {"seq": 0, "kind": None, "id": None}  # the note the open pages are to turn to
         self.server = None
@@ -241,8 +255,8 @@ def build(store, state):
     app = FastAPI(title=APP, docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
-    async def guard(request, call_next):
-        if request.headers.get("host", "").lower() not in state.hosts:
+    async def checked(request, call_next):
+        if guard.refused(request.headers, state.port):
             return PlainTextResponse("This server answers its own pages only.", status_code=403, headers=HEADERS)
         state.seen = time.monotonic()
         response = await call_next(request)
@@ -285,7 +299,7 @@ def build(store, state):
         return {"query": q, "results": await asyncio.to_thread(store.search, q)}
 
     def ours(request):
-        if request.headers.get("x-s2t") != "1":
+        if guard.refused(request.headers, state.port, changes=True):
             raise HTTPException(403, "only the scribe asks this")
 
     @app.post("/api/show")

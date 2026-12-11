@@ -88,6 +88,39 @@ class StoreTest(Notes):
             self.assertIsNone(self.store.read(kind, id_), (kind, id_))
         self.assertTrue(self.store.path("transcript", "english/Team call"))
 
+    def test_links_leading_out_of_a_folder_are_neither_listed_searched_nor_read(self):
+        elsewhere = os.path.join(self.tmp.name, "elsewhere")
+        write(os.path.join(elsewhere, "secret.md"), "# Secret plans\n\nzebra crossing\n")
+        write(os.path.join(elsewhere, "101500", "note.md"), "# Note\n\nzebra recording\n")
+        os.symlink(os.path.join(elsewhere, "secret.md"), os.path.join(self.folder, "link.md"))  # a file
+        os.symlink(elsewhere, os.path.join(self.transcripts, "linked"))  # a folder of transcripts
+        os.symlink(elsewhere, os.path.join(self.recordings, "2026-10-24"))  # a day of recordings
+        os.symlink(os.path.join(self.folder, "ideas.md"), os.path.join(self.folder, "alias.md"))  # stays inside
+        listed = {(i["kind"], i["id"]) for i in self.store.items()}
+        self.assertNotIn(("notebook", "link"), listed)
+        self.assertNotIn(("transcript", "linked/secret"), listed)
+        self.assertNotIn(("recording", "2026-10-24/101500"), listed)
+        self.assertIn(("notebook", "alias"), listed)
+        self.assertNotIn("Secret plans", {i["title"] for i in self.store.items()})
+        self.assertEqual(self.store.search("zebra"), [])
+        for kind, id_ in [("notebook", "link"), ("transcript", "linked/secret"), ("recording", "2026-10-24/101500")]:
+            self.assertIsNone(self.store.read(kind, id_), (kind, id_))
+        self.assertEqual(self.store.read("notebook", "alias")["title"], "Ideas")
+        version = self.store.version()
+        write(os.path.join(elsewhere, "secret.md"), "# Changed\n")
+        self.assertEqual(self.store.version(), version)  # what lies outside doesn't show as a change either
+
+    def test_a_journal_folder_that_links_elsewhere_is_not_the_notebooks(self):
+        elsewhere = os.path.join(self.tmp.name, "elsewhere")
+        write(os.path.join(elsewhere, "2026-10-25.md"), "# Journal 2026-10-25\n\n- 08:00 zebra\n")
+        folder = os.path.join(self.tmp.name, "other notebook")
+        os.makedirs(folder)
+        os.symlink(elsewhere, os.path.join(folder, "journal"))
+        store = Store(folder, self.recordings, self.transcripts)
+        self.assertNotIn("journal", {i["kind"] for i in store.items()})
+        self.assertEqual(store.search("zebra"), [])
+        self.assertIsNone(store.read("journal", "2026-10-25"))
+
     def test_search_wants_every_word_and_marks_them_in_an_escaped_snippet(self):
         results = self.store.search("oat MILK")
         self.assertEqual([r["id"] for r in results], ["shopping-list"])
@@ -134,6 +167,11 @@ class ServerTest(Notes):
         self.assertEqual((note["title"], note["kind"]), ("Team call", "transcript"))
         self.assertEqual(self.client.get("/api/note", params={"kind": "notebook", "id": "../x"}).status_code, 404)
         self.assertEqual(self.client.get("/api/search", params={"q": "eggs"}).json()["results"][0]["id"], "shopping-list")
+
+    def test_a_request_from_another_web_page_is_refused(self):
+        self.assertEqual(self.client.get("/api/notes", headers={"Origin": "https://example.com"}).status_code, 403)
+        self.assertEqual(self.client.post("/api/stop", headers={"X-S2T": "1", "Origin": "null"}).status_code, 403)
+        self.assertEqual(self.client.get("/api/notes", headers={"Origin": "http://localhost:8003"}).status_code, 200)
 
     def test_a_request_naming_another_host_is_refused(self):
         self.assertEqual(TestClient(self.app, base_url="http://attacker.example:8003").get("/api/notes").status_code, 403)

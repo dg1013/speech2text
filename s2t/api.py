@@ -6,6 +6,11 @@ can any program on this computer:
     POST /mode?dictation=true|false
     GET  /last?n=5        the last n final segments
     WS   /stream          every final segment, command and state change as it happens (JSON)
+
+Requests must name the server as 127.0.0.1:PORT or localhost:PORT, a web page elsewhere is refused (by its Origin,
+for the WebSocket too), and a POST needs the header `X-S2T: 1` (s2t/guard.py):
+
+    curl -X POST -H 'X-S2T: 1' http://127.0.0.1:8765/toggle
 """
 import asyncio
 import contextlib
@@ -13,10 +18,22 @@ import socket
 
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
+
+from s2t import guard
+
+PORT = 8765
 
 
-def build(scribe):
+def build(scribe, port=PORT):
     app = FastAPI(title="s2t scribe", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def checked(request, call_next):
+        why = guard.refused(request.headers, port, changes=request.method not in ("GET", "HEAD", "OPTIONS"))
+        if why:
+            return JSONResponse({"detail": why}, status_code=403)
+        return await call_next(request)
 
     @app.get("/status")
     async def status():
@@ -49,6 +66,9 @@ def build(scribe):
 
     @app.websocket("/stream")
     async def stream(ws: WebSocket):
+        if guard.refused(ws.headers, port):  # before the handshake is accepted: the client gets a 403
+            await ws.close(code=1008)
+            return
         await ws.accept()
         queue = asyncio.Queue()
         scribe.subscribers.add(queue)
@@ -82,6 +102,7 @@ def listen(port):
 
 
 async def serve(scribe, sock):
-    server = Server(uvicorn.Config(build(scribe), log_level="warning", access_log=False, lifespan="off"))
+    port = sock.getsockname()[1]
+    server = Server(uvicorn.Config(build(scribe, port), log_level="warning", access_log=False, lifespan="off"))
     scribe.api_server = server
     await server.serve(sockets=[sock])
