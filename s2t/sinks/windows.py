@@ -1,18 +1,19 @@
 """The Windows clipboard and the focused window, through one long-lived powershell.exe (WSL interop, nothing to
 install).
 
-copy(text) puts text on the clipboard as an ordinary copy, so it shows in Win+V history; clipboard() reads the text
-on it, and history() opens Win+V history itself. open(path) opens a file or folder (a note of the notebook) on the
-Windows side with the program Windows has for it, or Notepad; browse(url) opens a web address in the default browser.
+copy(text) puts text on the clipboard as an ordinary copy, so it shows in Win+V history; clipboard() reads the text on
+it, and history() opens Win+V history itself. open(path) opens a file or folder (a note of the notebook) on the Windows
+side with the program Windows has for it, or Notepad; browse(url) opens a web address in the default browser.
 pages(text) finds the browser windows whose titles have the text, and with tabs=True the browser tabs too (through UI
-Automation); show(page) brings one to the front, its tab chosen, as far as Windows lets a program in the background
-do that. rect(title) finds a window by its title (the scribe's own is TITLE) and its screen's work area, in pixels, so
-another window can be put beside it. list() names every open window and front(window) brings one forward (the
-window a command names: find_window). type(text) types into the
-focused window: short plain text as keystrokes (SendKeys), anything long or beyond ASCII by pasting, which borrows
-the clipboard for a moment, keeps the pasted text out of clipboard history, and puts the previous clipboard text
-back. Windows running as administrator can't be typed into. With S2T_TYPE_ONLY_INTO set, nothing is typed unless the
-focused window's title contains that text (the tests use it).
+Automation); show(page) brings one to the front, its tab chosen, as far as Windows lets a program in the background do
+that. rect(title) finds a window by its title (the scribe's own is TITLE) and its screen's work area, in pixels, so
+another window can be put beside it. list() names every open window and front(window) brings one forward (the window a
+command names: find_window). type(text) types into the focused window: short plain text as keystrokes (SendKeys),
+anything long or beyond ASCII by pasting, which borrows the clipboard for a moment, keeps the pasted text out of
+clipboard history, and puts back what the clipboard held before, in every format it held (text, formatting, an image,
+copied files), unless something else was copied in the meantime, which then stays. Windows running as administrator
+can't be typed into. With S2T_TYPE_ONLY_INTO set, nothing is typed unless the focused window's title contains that text
+(the tests use it).
 """
 import asyncio
 import base64
@@ -78,6 +79,7 @@ public static class S2tWindow {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   public static string Title() { var s = new StringBuilder(512); GetWindowText(GetForegroundWindow(), s, 512); return s.ToString(); }
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  [DllImport("user32.dll")] public static extern uint GetClipboardSequenceNumber();  // changes whenever the clipboard does
   public static void History() {  // Win+V
     keybd_event(0x5B, 0, 0, UIntPtr.Zero); keybd_event(0x56, 0, 0, UIntPtr.Zero);
     keybd_event(0x56, 0, 2, UIntPtr.Zero); keybd_event(0x5B, 0, 2, UIntPtr.Zero);
@@ -196,14 +198,30 @@ function Zero { New-Object System.IO.MemoryStream(,[byte[]](0,0,0,0)) }
 function SetQuietly([string]$t) {  # out of Win+V history and the cloud clipboard
   $d = New-Object System.Windows.Forms.DataObject
   $d.SetText($t)
+  Quiet $d
+  [System.Windows.Forms.Clipboard]::SetDataObject($d, $true, 10, 100)
+}
+function Quiet($d) {  # keeps the data object out of Win+V history and the cloud clipboard
   $d.SetData('CanIncludeInClipboardHistory', (Zero))
   $d.SetData('CanUploadToCloudClipboard', (Zero))
   $d.SetData('ExcludeClipboardContentFromMonitorProcessing', (Zero))
-  [System.Windows.Forms.Clipboard]::SetDataObject($d, $true, 10, 100)
+}
+function SaveClipboard {  # every format the clipboard holds, as it holds it; $null when it holds nothing
+  $d = [System.Windows.Forms.Clipboard]::GetDataObject()
+  if ($null -eq $d) { return $null }
+  $saved = New-Object System.Windows.Forms.DataObject
+  $any = $false
+  foreach ($f in $d.GetFormats($false)) {
+    if ($f -in 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard', 'ExcludeClipboardContentFromMonitorProcessing') { continue }
+    try { $v = $d.GetData($f, $false); if ($null -ne $v) { $saved.SetData($f, $false, $v); $any = $true } } catch { }  # a format that can't be read back
+  }
+  if ($any) { $saved } else { $null }
 }
 function Encode([string]$t) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t)) }
+# Requests are "id op base64-argument" lines, and each reply "id ok|err base64-payload": a reply that comes after its
+# request was given up on (s2t/sinks/windows.py) can't be taken for the answer to the next one.
 while ($null -ne ($line = [Console]::In.ReadLine())) {
-  $op, $arg = $line.Split(' ', 2)
+  $id, $op, $arg = $line.Split(' ', 3)
   try {
     $text = if ($arg) { [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($arg)) } else { '' }
     $out = ''
@@ -248,17 +266,20 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
       }
       'beep'  { $f, $ms = $text.Split(' '); [console]::Beep([int]$f, [int]$ms) }
       'keys'  { [System.Windows.Forms.SendKeys]::SendWait($text) }
-      'paste' {
-        $old = $null
-        if ([System.Windows.Forms.Clipboard]::ContainsText()) { $old = [System.Windows.Forms.Clipboard]::GetText() }
+      'paste' {  # the clipboard lent for a moment; given back only if what it holds is still the text pasted
+        $saved = SaveClipboard
         SetQuietly $text
+        $lent = [S2tWindow]::GetClipboardSequenceNumber()
         [System.Windows.Forms.SendKeys]::SendWait('^v')
         Start-Sleep -Milliseconds 400
-        if ($null -ne $old) { SetQuietly $old }
+        if ([S2tWindow]::GetClipboardSequenceNumber() -eq $lent) {  # nothing was copied meanwhile
+          if ($null -ne $saved) { Quiet $saved; [System.Windows.Forms.Clipboard]::SetDataObject($saved, $true, 10, 100) }
+          else { [System.Windows.Forms.Clipboard]::Clear() }
+        }
       }
     }
-    [Console]::Out.WriteLine('ok ' + (Encode $out))
-  } catch { [Console]::Out.WriteLine('err ' + (Encode $_.Exception.Message)) }
+    [Console]::Out.WriteLine("$id ok " + (Encode $out))
+  } catch { [Console]::Out.WriteLine("$id err " + (Encode $_.Exception.Message)) }
 }
 '''.replace("BROWSER_PROCESSES", ", ".join(f"'{name}'" for name in BROWSERS))
 
@@ -287,23 +308,54 @@ class Windows:
         self.only_into = only_into if only_into is not None else os.environ.get("S2T_TYPE_ONLY_INTO", "")
         self._proc = None
         self._lock = asyncio.Lock()
+        self._sent = 0  # requests sent, which number them: each reply names the request it answers
+
+    async def _start(self):
+        script = base64.b64encode(POWERSHELL.encode("utf-16-le")).decode()
+        return await asyncio.create_subprocess_exec(
+            "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+            "-EncodedCommand", script, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL)
 
     async def _call(self, op, text="", timeout=30):
+        """The helper's answer to one request. A request given up on (it timed out, or its caller was cancelled) ends
+        the helper, whose answer would otherwise still come, and the next request starts a fresh one; a reply that
+        names another request is passed over all the same."""
         async with self._lock:
             if self._proc is None or self._proc.returncode is not None:
-                script = base64.b64encode(POWERSHELL.encode("utf-16-le")).decode()
-                self._proc = await asyncio.create_subprocess_exec(
-                    "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                    "-EncodedCommand", script, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.DEVNULL)
-            self._proc.stdin.write(f"{op} {base64.b64encode(text.encode()).decode()}\n".encode())
-            await self._proc.stdin.drain()
-            line = await asyncio.wait_for(self._proc.stdout.readline(), timeout)
-        status, _, payload = line.decode().strip().partition(" ")
+                self._proc = await self._start()
+            self._sent += 1
+            request = str(self._sent)
+            try:
+                self._proc.stdin.write(f"{request} {op} {base64.b64encode(text.encode()).decode()}\n".encode())
+                await self._proc.stdin.drain()
+                status, payload = await asyncio.wait_for(self._reply(request), timeout)
+            except BaseException:  # a timeout, a cancellation, the helper gone: it can't be trusted to be in step
+                self._end()
+                raise
         payload = base64.b64decode(payload).decode() if payload else ""
         if status != "ok":
             raise RuntimeError(payload or "powershell.exe stopped")
         return payload
+
+    async def _reply(self, request):
+        """(status, payload) of the reply to this request; replies to requests given up on are passed over."""
+        while True:
+            line = await self._proc.stdout.readline()
+            if not line:
+                return "err", ""  # the helper ended
+            answers, status, payload = (line.decode().strip().split(" ", 2) + ["", ""])[:3]
+            if answers == request:
+                return status, payload
+
+    def _end(self):
+        """End the helper at once; the next request starts another."""
+        proc, self._proc = self._proc, None
+        if proc is not None and proc.returncode is None:
+            try:
+                proc.kill()
+            except ProcessLookupError:
+                pass
 
     async def title(self):
         return await self._call("title")
