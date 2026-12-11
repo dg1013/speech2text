@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 
 from s2t import launch
+from s2t.sinks.http import local_opener
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOGS = os.path.expanduser("~/.cache/s2t")
@@ -52,7 +53,7 @@ class LiveServer:
         self._proc = None
         self._task = None
         self._stopping = False
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
+        self._opener = local_opener()  # never through a proxy
 
     @property
     def started(self):

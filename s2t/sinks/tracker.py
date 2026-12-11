@@ -34,7 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from s2t import launch
-from s2t.sinks.http import local_url
+from s2t.sinks.http import local_opener, local_url
 
 LOGS = os.path.expanduser("~/.cache/s2t")
 LOG = os.path.join(LOGS, "tracker.log")
@@ -187,7 +187,7 @@ class Tracker:
         # default browser
         self.starting = False
         self._proc = None
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
+        self._opener = local_opener()  # never through a proxy
 
     def _request(self, method, path, body=None, params=None, missing_ok=False):
         """The tracker's answer; with missing_ok, None for one that isn't there (404) rather than an error."""

@@ -254,3 +254,68 @@ class DetectorTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Redirecting(http.server.BaseHTTPRequestHandler):
+    """A server on this computer that redirects: /away to another address, /moved to its own /health."""
+    target = None  # the other server's address
+    seen = []  # (path, Authorization) of every request
+
+    def do_GET(self):
+        Redirecting.seen.append((self.path, self.headers.get("Authorization")))
+        if self.path.startswith("/away"):
+            self.send_response(307)
+            self.send_header("Location", f"{Redirecting.target}/v1/stolen")
+        elif self.path.startswith("/moved"):
+            self.send_response(302)
+            self.send_header("Location", "/health")
+        else:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"status": "ok"}')
+            return
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    do_POST = do_GET
+
+    def log_message(self, *args):
+        pass
+
+
+class RedirectTest(unittest.TestCase):
+    """A redirect is followed only to the address the detector was asked at: its key never goes anywhere else."""
+
+    def setUp(self):
+        Redirecting.seen = []
+        self.servers = []
+        for host in ("127.0.0.1", "127.0.0.2"):  # the second: another address, on this computer only for the test
+            server = http.server.ThreadingHTTPServer((host, 0), Redirecting)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.servers.append(server)
+        here, there = self.servers
+        Redirecting.target = f"http://127.0.0.2:{there.server_address[1]}"
+        self.tmp = tempfile.TemporaryDirectory()
+        key = os.path.join(self.tmp.name, "admin.key")
+        with open(key, "w", encoding="utf-8") as f:
+            f.write("not-a-real-key\n")
+        self.detector = Detector({"url": f"http://127.0.0.1:{here.server_address[1]}", "key_file": key})
+
+    def tearDown(self):
+        for server in self.servers:
+            server.shutdown()
+            server.server_close()
+        self.tmp.cleanup()
+
+    def test_a_redirect_elsewhere_is_refused_and_the_key_stays(self):
+        for method in ("GET", "POST"):
+            with self.assertRaises(OSError) as refused:
+                self.detector._request(method, "/away", body={} if method == "POST" else None)
+            self.assertIn("isn't followed", str(refused.exception))
+        self.assertEqual([path for path, _ in Redirecting.seen], ["/away", "/away"])  # nothing reached the other
+        self.assertTrue(all(auth == "Bearer not-a-real-key" for _, auth in Redirecting.seen))
+
+    def test_a_redirect_to_the_same_address_is_followed(self):
+        self.assertEqual(self.detector._request("GET", "/moved"), {"status": "ok"})
+        self.assertEqual(Redirecting.seen, [("/moved", "Bearer not-a-real-key"), ("/health", "Bearer not-a-real-key")])

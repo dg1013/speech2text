@@ -35,6 +35,7 @@ import yaml
 
 from s2t import guard, launch
 from s2t.config import with_local
+from s2t.sinks.http import local_opener
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRANSCRIPTS = os.path.join(os.path.dirname(ROOT), "transcriber", "notes", "offline")  # the transcriber's
@@ -366,7 +367,7 @@ class NotesApp:
         # default browser
         self.url = f"http://localhost:{self.port}"  # as the browser on Windows reaches it
         self.starting = False
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
+        self._opener = local_opener()  # never through a proxy
 
     def address(self, kind=None, id_=None):
         """The page's address: all the notes, or one note's."""

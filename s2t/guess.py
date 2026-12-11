@@ -35,6 +35,8 @@ import sys
 import time
 import urllib.request
 
+from s2t.sinks.http import local_opener
+
 TRACE = os.path.expanduser("~/.cache/s2t/guesses.jsonl")
 
 NEAREST = 8  # commands given with their examples, the nearest by meaning
@@ -96,7 +98,7 @@ class Guess:
         self.nearest = int(conf.get("nearest", NEAREST))
         self.trace = os.path.expanduser(conf.get("trace") or TRACE)  # what happened each time (write, describe)
         self._served = None  # the model's name on the server, as /v1/models gives it
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # this computer only: no proxy
+        self._opener = local_opener()  # this computer only: no proxy
 
     async def pick(self, phrase, intents):
         """What the model made of the words: {name (the intent it picked, or None for none of them), seconds, model

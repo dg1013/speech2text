@@ -136,6 +136,7 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
         self._guess_declined = False  # you said no to starting vimBot's model for that: not offered again this run
         self.folder = VimFolder(config.get("vim") or {}, self.note, self._edit_saved, self._edit_closed, self._beside_scribe)
         self.jobs = local_tools.tracker(config)(config.get("tracker") or {})  # your own commands' client, else Tracker
+        self.tracker_set_up = "tracker" in config  # local.yaml has its section: without it, it is never asked anything
         self.files = Files(config.get("files") or {}, root=ROOT)
         self.detector = Detector(config.get("detector") or {})
         self.review = Review(config.get("review") or {})
@@ -1600,7 +1601,8 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
             loop = asyncio.get_running_loop()
         except RuntimeError:  # no loop running: they are fetched with the next command read in one
             loop = None
-        if loop and self._companies_on and self._fetching is None and now - self._companies_at > COMPANIES_AGE:
+        if loop and self._companies_on and self.tracker_set_up and self._fetching is None \
+                and now - self._companies_at > COMPANIES_AGE:
             self._fetching = loop.create_task(self._fetch_companies())
         if loop and self._companies_on and self._scanning is None and now - self.files.scanned_at > FILES_AGE:
             self._scanning = loop.create_task(self._scan_files())
@@ -1640,15 +1642,17 @@ class Dispatcher(JobCommands):  # JobCommands: the tracker's task and message (s
     async def watch_companies(self):
         """Keep the tracker's companies for the slot checks, from now on (the scribe asks; tests don't, so they
         never reach a tracker), and a scan of the files' folders. While the tracker isn't running the companies are
-        None, and company slots go unchecked; until the first scan, so do file slots."""
+        None, and company slots go unchecked; until the first scan, so do file slots. Without the tracker's settings
+        (local.yaml) it is never asked: the files and windows are kept all the same."""
         self._companies_on = True
         if self._scanning is None:  # the files too, for the file slots
             self._scanning = asyncio.ensure_future(self._scan_files())
         if self._listing is None:  # and the open windows, for the window slot
             self._listing = asyncio.ensure_future(self._list_windows())
-        if self._fetching is None:
+        if self._fetching is None and self.tracker_set_up:
             self._fetching = asyncio.ensure_future(self._fetch_companies())
-        await self._fetching
+        if self._fetching is not None:
+            await self._fetching
 
     async def _fetch_companies(self):
         """The tracker's companies with their open applications' statuses and their archived ones counted: what the

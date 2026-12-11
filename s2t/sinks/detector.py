@@ -32,7 +32,7 @@ import uuid
 
 from s2t import launch
 from s2t.sinks import ai_report
-from s2t.sinks.http import local_url
+from s2t.sinks.http import local_opener, local_url
 
 REPORTER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai_report.py")
 LOGS = os.path.expanduser("~/.cache/s2t")
@@ -60,7 +60,7 @@ class Detector:
         self.python = self._in_dir(conf.get("python"), ".venv", "bin", "python")
         self.starting = False
         self._proc = None
-        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never through a proxy
+        self._opener = local_opener()  # never through a proxy
 
     def _in_dir(self, given, *parts):
         """A file the settings name, else that file in the backend's folder; None when neither is set."""
